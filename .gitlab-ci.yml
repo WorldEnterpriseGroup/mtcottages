@@ -1,235 +1,27 @@
-# mtcottages — gh-pages mirror to GitHub
-#
-# gh-pages is the published branch: GitHub Pages (via GitHub Actions,
-# .github/workflows/ci-cd.yml) serves it directly. This pipeline's only
-# job is to push gh-pages to the GitHub mirror so that workflow can run.
-#
-# The full launch-sequence pipeline (lint/preflight + GitLab Pages deploy)
-# lives on the demo branch instead — gh-pages only needs the mirror job,
-# so we include just that job file rather than the whole static-site
-# pipeline.
-#
-# main (the default branch) and merge requests get one light validation job,
-# `validate`, so the default branch has a pipeline. Without it, every job in
-# this file is gated on `$CI_COMMIT_BRANCH == "gh-pages"`, so a push to main
-# created zero jobs and therefore no pipeline. validate is read-only: it builds
-# nothing, deploys nothing and never runs on gh-pages, so the mirror job above
-# is unchanged.
-#
-# The stay application host (infra/azure/apply-proxy, the Azure Function behind
-# stay.mtcottages.com) is published by this pipeline and by nothing else
-# (WorldEnterpriseGroup/mtcottages#9). test:apply-proxy and package:apply-proxy
-# run on merge requests and on gh-pages; deploy:apply-proxy and
-# smoke:apply-proxy run on gh-pages only. See infra/azure/README.md.
+# Throwaway report branch for WorldEnterpriseGroup/mtcottages#10: builds the labelled
+# PNG set for Wardah's review in the Tao Precision chat (CEO, #10 notes 368520 and
+# 368521). One image per open question from #10 note 364397, plus the live mobile
+# Overview and Tour pages for Buck, Virginia and Frederick. Not for merge; the PNGs
+# are in this job's artifacts under report/wardah/.
+stages: [report]
 
-include:
-  - project: 'DroidOpsInc/launch-sequence'
-    ref: 327c2283a8f056624e979c135de1408d465e680c
-    file: '/jobs/github-mirror.yml'
-  - project: 'DroidOpsInc/launch-sequence'
-    ref: 327c2283a8f056624e979c135de1408d465e680c
-    file: '/jobs/preflight.yml'
-  # Pinned separately: the two includes above predate this job file.
-  - project: 'DroidOpsInc/launch-sequence'
-    ref: 9668a18a9ec16f8238fafe14153d510cc9ef5b76
-    file: '/jobs/deploy-azure-function.yml'
-
-variables:
-  GITHUB_REPO: "WorldEnterpriseGroup/mtcottages"
-  # launch-sequence's mirror job fails closed without a GITHUB_TOKEN. This project defines
-  # none (the previous template skipped silently), so keep "push nothing" explicit.
-  GITHUB_MIRROR_EXTERNAL: "true"
-  PREFLIGHT_IMAGE: "harbor.focuscell.org/dockerhub-proxy/alpine/k8s:1.33.1"
-  PREFLIGHT_REQUIRED_TOOLS: "jq python3"
-  # The "Before publishing" checks from CLAUDE.md that need no npm install.
-  PREFLIGHT_COMMANDS: |
-    python3 -I scripts/check-form-parity.py
-    jq empty infra/azure/*.json
-    test -f .nojekyll
-    grep -qx 'mtcottages.com' CNAME
-
-stages:
-  - preflight
-  - mirror
-  - package
-  - deploy
-  - smoke
-
-mirror:
-  extends: .mirror:github
-
-validate:
-  extends: .preflight:lint
-
-# Merge requests also get the full site check that GitHub Actions runs after a
-# push to gh-pages (static-checks + e2e-local), so a change is proven green
-# before it reaches the published branch. Builds run in CI, never locally. The
-# image tag matches @playwright/test in e2e/package.json, so its browsers fit.
-site-check:
-  stage: preflight
+review-set:
+  stage: report
   image: "harbor.focuscell.org/mcr-proxy/playwright:v1.62.1-noble"
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-  # A cold build re-encodes ~370 photos and can take most of an hour on its own;
-  # later runs reuse the cached images in .cache/astro.
-  timeout: 90 minutes
+    - if: '$CI_COMMIT_BRANCH == "report/wardah-review-set"'
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+  timeout: 30 minutes
   variables:
-    BASE_URL: "http://127.0.0.1:4173"
-    npm_config_cache: "$CI_PROJECT_DIR/.npm"
-  cache:
-    - key:
-        files: [package-lock.json, e2e/package-lock.json]
-      paths: [.npm/]
-    # Astro's optimised-image cache (cacheDir in astro.config.mjs). Shared across
-    # branches: entries are keyed by source image and options, so stale ones are harmless.
-    - key: astro-images
-      paths: [.cache/astro/]
-      when: always
+    BASE_URL: "https://mtcottages.com"
+    REPORT_DIR: "$CI_PROJECT_DIR/report/wardah"
   script:
     - set -eu
-    - node --version
-    - git diff --check "$CI_MERGE_REQUEST_DIFF_BASE_SHA" HEAD
-    - npm ci --no-audit --no-fund
-    - npm run check
-    - npm run build
-    - node scripts/check-dist.mjs dist
-    # Same address guard as GitHub Actions: only the four approved addresses.
-    - bash scripts/check-addresses.sh
     - npm --prefix e2e ci --no-audit --no-fund
-    - nohup npx astro preview --host 127.0.0.1 --port 4173 > astro-preview.log 2>&1 &
-    - |
-      ready=no
-      attempt=0
-      while [ "$attempt" -lt 30 ]; do
-        if node -e 'fetch(process.argv[1]).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$BASE_URL/index.html"; then
-          ready=yes
-          break
-        fi
-        attempt=$((attempt + 1))
-        sleep 1
-      done
-      if [ "$ready" != yes ]; then cat astro-preview.log; exit 1; fi
-    # Playwright covers behaviour, privacy and axe (WCAG 2.1 AA) on every public page.
-    - npm --prefix e2e test
-    # Mobile Lighthouse on every microsite overview and tour (pages come from the sitemap).
-    - LH_REPORT="$CI_PROJECT_DIR/lighthouse-scores.json" npm --prefix e2e run perf
+    - node e2e/wardah-review-set.cjs
+    - ls -la "$REPORT_DIR"
+    - cat "$REPORT_DIR/INDEX.txt"
   artifacts:
     when: always
-    expire_in: 14 days
-    paths:
-      - e2e/playwright-report/
-      - e2e/test-results/
-      - astro-preview.log
-      - lighthouse-scores.json
-
-# ---------------------------------------------------------------------------
-# Stay application host (infra/azure/apply-proxy)
-# ---------------------------------------------------------------------------
-
-# When the apply-proxy jobs run. A pipeline started by hand ("Run pipeline" on
-# gh-pages) has no push to compare against, so `changes` is true and the current
-# commit is published again.
-.apply-proxy:paths: &apply_proxy_paths
-  - infra/azure/apply-proxy/**/*
-  - .gitlab-ci.yml
-
-.apply-proxy:verify-rules:
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        paths: *apply_proxy_paths
-    - if: '$CI_COMMIT_BRANCH == "gh-pages"'
-      changes: *apply_proxy_paths
-
-# APPLY_PROXY_DEPLOY_ENABLED is a switch, not a credential. It stays unset until
-# the deploy identity, its ExternalSecret and the scoped runner mount exist
-# (infra/azure/README.md, "Prerequisites"). With it unset the deploy and smoke
-# jobs are not created, so a pipeline never waits on a runner that is not there.
-.apply-proxy:deploy-rules:
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $APPLY_PROXY_DEPLOY_ENABLED == "true"'
-      changes: *apply_proxy_paths
-    - when: never
-
-test:apply-proxy:
-  extends: .apply-proxy:verify-rules
-  stage: preflight
-  interruptible: true
-  # renovate: datasource=docker depName=python
-  image: "harbor.focuscell.org/dockerhub-proxy/library/python:3.14-slim"
-  script:
-    - python3 -m pip install --disable-pip-version-check --no-input --quiet "pytest>=8,<9"
-    - python3 -m py_compile infra/azure/apply-proxy/function_app.py
-    - python3 -m pytest -q infra/azure/apply-proxy/tests
-
-# Builds the zip the Function App runs: the four app files at the archive root
-# plus BUILD_COMMIT, which /api/health reports as `commit`.
-package:apply-proxy:
-  extends: .apply-proxy:verify-rules
-  stage: package
-  interruptible: true
-  image: ${PREFLIGHT_IMAGE}
-  needs:
-    - job: test:apply-proxy
-      artifacts: false
-  script:
-    - cd infra/azure/apply-proxy
-    - printf '%s\n' "$CI_COMMIT_SHA" > BUILD_COMMIT
-    - python3 -I -m zipfile -c "$CI_PROJECT_DIR/apply-proxy.zip" function_app.py host.json requirements.txt index.html BUILD_COMMIT
-    - python3 -I -m zipfile -l "$CI_PROJECT_DIR/apply-proxy.zip"
-  artifacts:
-    paths:
-      - apply-proxy.zip
-    expire_in: 1 week
-
-# Publishes the zip. The job runs on the scoped `azure-deploy` runner, which
-# mounts the ESO-delivered certificate Secret (client-id, tenant-id, sp.pem);
-# no GitLab CI variable holds a credential and the template refuses to run if
-# one is set. AZURE_FUNCTION_SUBSCRIPTION_ID is a project CI/CD variable: it is
-# an identifier, not a credential, and the template fails clearly without it.
-deploy:apply-proxy:
-  extends:
-    - .deploy:azure-function
-    - .apply-proxy:deploy-rules
-  stage: deploy
-  needs:
-    - job: package:apply-proxy
-      artifacts: true
-  variables:
-    # The template pulls ${IMAGE_REGISTRY}/mcr-proxy/azure-cli.
-    IMAGE_REGISTRY: "harbor.focuscell.org"
-    AZURE_FUNCTION_APP: mtcottages-apply-proxy
-    AZURE_FUNCTION_RESOURCE_GROUP: mtcottages
-    AZURE_FUNCTION_ZIP: apply-proxy.zip
-    # Linux Consumption Python app: Kudu installs requirements.txt on publish.
-    AZURE_FUNCTION_ZIP_REMOTE_BUILD: "true"
-    AZURE_FUNCTION_HEALTH_URL: https://stay.mtcottages.com/api/health
-  environment:
-    name: stay-application-host
-    url: https://stay.mtcottages.com/
-
-# The safe application-edge suite against the live host. It waits for
-# /api/health to report this commit, loads the form and posts one honeypot
-# probe that the proxy rejects with HTTP 400. It never submits a valid
-# application. The marketing microsite checks in the same file stay with the
-# GitHub Pages workflow.
-smoke:apply-proxy:
-  extends: .apply-proxy:deploy-rules
-  stage: smoke
-  # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.62.1-noble"
-  needs:
-    - job: deploy:apply-proxy
-      artifacts: false
-  variables:
-    BASE_URL: https://stay.mtcottages.com
-    EXPECTED_COMMIT: $CI_COMMIT_SHA
-  script:
-    - cd e2e
-    - npm ci
-    - npx playwright test tests/live.spec.js --grep-invert microsite
-  artifacts:
-    when: on_failure
-    paths:
-      - e2e/playwright-report
-    expire_in: 1 week
+    expire_in: 90 days
+    paths: [report/]
