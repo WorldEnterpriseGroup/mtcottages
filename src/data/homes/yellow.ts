@@ -1,6 +1,7 @@
 import type { HomeMicrosite } from "./types";
 import { parkersburgArea, parkersburgDirectionsFrom, parkersburgNearby } from "./towns";
 import p145 from "../../../assets/images/cottages/parkersburg-03/photo-145.avif";
+import p07 from "../../../assets/images/cottages/parkersburg-03/photo-07.avif";
 
 /*
  * Photo curation (2026-11-13, parkersburg-03): the portfolio has four curated
