@@ -227,7 +227,7 @@ export const cottages: Cottage[] = [
     name: "Walnut Cottage",
     town: "Ravenswood, WV",
     locationPath: "ravenswood/index.html",
-    path: "ravenswood/walnut-cottage/",
+    path: "ravenswood/walnut/",
     bedrooms: "1 Bedroom",
     price: publishedLuxuryFurnishedRates["1 Bedroom"],
     shortTerm: "Confirm current availability",

@@ -4,7 +4,7 @@ const AxeBuilder = require("@axe-core/playwright").default;
 // The data-driven home microsites (Frederick keeps its own hand-authored pages below).
 const homeMicrosites = [
   "/parkersburg/broad-cottage/", "/parkersburg/buck-cottage/", "/parkersburg/yellow-cottage/", "/parkersburg/oak-cottage/",
-  "/ravenswood/walnut-cottage/", "/ravenswood/virginia-cottage/", "/ravenswood/henrietta-cottage/",
+  "/ravenswood/walnut/", "/ravenswood/virginia-cottage/", "/ravenswood/henrietta-cottage/",
 ];
 // Every listed home and the microsite its card must link to.
 const listedHomes = [["Frederick Cottage", "/marietta/frederick/index.html"], ...homeMicrosites.map((base) => [null, base])];
@@ -113,7 +113,7 @@ test("the cottages and locations indexes expose useful property details", async 
 });
 
 test("Walnut and Buck microsites lead with interior photography", async ({ page }) => {
-  await page.goto("/ravenswood/walnut-cottage/");
+  await page.goto("/ravenswood/walnut/");
   await expect(page.locator("h1")).toHaveText("Walnut Cottage");
   await expect(page.locator("main img").first()).toHaveAttribute("alt", /four-poster bed/i);
 
