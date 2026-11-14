@@ -76,7 +76,7 @@ const microsites = [
   ["/marietta/frederick/index.html", "Frederick Cottage"],
   ["/parkersburg/broad-cottage/", "Broad Cottage"],
   ["/parkersburg/buck-cottage/", "Buck Cottage"],
-  ["/parkersburg/yellow-cottage/", "Yellow Cottage"],
+  ["/parkersburg/yellow/", "Yellow Cottage"],
   ["/parkersburg/oak-cottage/", "Oak Cottage"],
   ["/ravenswood/walnut-cottage/", "Walnut Cottage"],
   ["/ravenswood/virginia-cottage/", "Virginia Cottage"],

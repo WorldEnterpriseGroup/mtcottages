@@ -20,7 +20,7 @@ Every other home is published at **town level only**. Its microsite shows the to
 | Frederick Cottage | `marietta-01` | Marietta, OH | 125 Frederick St, Marietta OH 45750 | 3 | Listed | [/marietta/frederick/](https://mtcottages.com/marietta/frederick/index.html) (hand-built) |
 | Broad Cottage | `parkersburg-01` | Parkersburg, WV | 3113 Broad St, Parkersburg WV 26104 | 1 | Listed | [/parkersburg/broad-cottage/](https://mtcottages.com/parkersburg/broad-cottage/) |
 | Buck Cottage | `parkersburg-02` | Parkersburg, WV | Town only (not approved) | 1 | Listed | [/parkersburg/buck-cottage/](https://mtcottages.com/parkersburg/buck-cottage/) (the old `buck-apartment-1.html` redirects here) |
-| Yellow Cottage | `parkersburg-03` | Parkersburg, WV | Town only (not approved) | 2 | Listed | [/parkersburg/yellow-cottage/](https://mtcottages.com/parkersburg/yellow-cottage/) |
+| Yellow Cottage | `parkersburg-03` | Parkersburg, WV | Town only (not approved) | 2 | Listed | [/parkersburg/yellow/](https://mtcottages.com/parkersburg/yellow/) (the old `yellow-cottage.html` redirects here) |
 | Oak Cottage | `parkersburg-04` | Parkersburg, WV | 2712 Broad St, Parkersburg WV 26101 | 3 | Listed | [/parkersburg/oak-cottage/](https://mtcottages.com/parkersburg/oak-cottage/) |
 | Walnut Cottage | `ravenswood-01` | Ravenswood, WV | Town only (not approved) | 1 | Listed | [/ravenswood/walnut-cottage/](https://mtcottages.com/ravenswood/walnut-cottage/) |
 | Virginia Cottage | `ravenswood-02` | Ravenswood, WV | Town only (not approved) | 2 | Listed | [/ravenswood/virginia-cottage/](https://mtcottages.com/ravenswood/virginia-cottage/) |
@@ -34,7 +34,7 @@ Every other home is published at **town level only**. Its microsite shows the to
 Every photo is a real portfolio frame chosen after looking at it. Maintenance, construction, duplicate and address-revealing frames were left out, and each gap is shown on the page rather than filled.
 
 - **Buck:** no front-of-house photo. The only exterior frames show a street panorama and the house number, so the hero is the living room. One photographed room has a desk and a second bed although the home is listed as one bedroom, so the page asks the guest to confirm it. No cooktop is shown in the kitchen photo.
-- **Yellow:** only the two exterior photos are published. The curated interior frames are maintenance close-ups (a cracked backsplash and a light fixture with no shade), so the kitchen, bedrooms and bathroom show "not published yet".
+- **Yellow:** only the two exterior photos are published. The curated interior frames are maintenance close-ups (a cracked backsplash and a light fixture with no shade), so the kitchen, living room, bedrooms and bathroom show "not published yet". The property record says single-level, but the photos show a two-storey house with two porches; see Y1 in `notes/owner-decisions.md`.
 - **Walnut:** no kitchen photo and no front-of-house photo (the porch frame shows needed repairs). A second made bed is visible through a doorway although the home is listed as one bedroom, so the page asks the guest to confirm it.
 - **Virginia:** no bedroom with a bed and no front-of-house photo. The rooms are only partly furnished in the photos, and the page says so.
 

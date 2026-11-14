@@ -3,7 +3,7 @@ const AxeBuilder = require("@axe-core/playwright").default;
 
 // The data-driven home microsites (Frederick keeps its own hand-authored pages below).
 const homeMicrosites = [
-  "/parkersburg/broad-cottage/", "/parkersburg/buck-cottage/", "/parkersburg/yellow-cottage/", "/parkersburg/oak-cottage/",
+  "/parkersburg/broad-cottage/", "/parkersburg/buck-cottage/", "/parkersburg/yellow/", "/parkersburg/oak-cottage/",
   "/ravenswood/walnut-cottage/", "/ravenswood/virginia-cottage/", "/ravenswood/henrietta-cottage/",
 ];
 // Every listed home and the microsite its card must link to.

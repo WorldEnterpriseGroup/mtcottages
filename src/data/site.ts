@@ -183,7 +183,7 @@ export const cottages: Cottage[] = [
     name: "Yellow Cottage",
     town: "Parkersburg, WV",
     locationPath: "parkersburg/index.html",
-    path: "parkersburg/yellow-cottage/",
+    path: "parkersburg/yellow/",
     bedrooms: "2 Bedrooms",
     price: publishedLuxuryFurnishedRates["2 Bedrooms"],
     shortTerm: "Confirm current availability",

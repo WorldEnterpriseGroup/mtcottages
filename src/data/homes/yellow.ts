@@ -1,90 +1,105 @@
 import type { HomeMicrosite } from "./types";
 import { parkersburgArea, parkersburgDirectionsFrom, parkersburgNearby } from "./towns";
 import p145 from "../../../assets/images/cottages/parkersburg-03/photo-145.avif";
-import p07 from "../../../assets/images/cottages/parkersburg-03/photo-07.avif";
 
-// Only the two exterior frames are published. The curated interior frames
-// (photo-448 kitchen backsplash, photo-468 bathroom light) are maintenance
-// close-ups, so the interior rooms show a visible "not published yet" gap
-// until Wardah supplies finished interior photography.
+/*
+ * Photo curation (2026-11-13, parkersburg-03): the portfolio has four curated
+ * frames for this home and only the two exteriors are published. photo-468
+ * (bathroom light fixture: empty bulb socket, worn trim) and photo-448
+ * (kitchen backsplash close-up with a tarnished outlet plate and stained
+ * grout) are maintenance close-ups, which the curation rules exclude. The
+ * other files under parkersburg-03/unique are hallway, outlet and
+ * street-corner details rated "skip" for guest use. The interior rooms are
+ * listed with "confirm on inquiry" notes and no picture, and the gap is on the
+ * owner decision list for Wardah.
+ */
 const ph = (src: HomeMicrosite["hero"]["src"], alt: string, caption: string, focal?: string) => ({ src, alt, caption, ...(focal ? { focal } : {}) });
 
 const photos = {
-  side: ph(p145, "Two-story house with pale yellow siding, white trim, tall windows, and a covered porch with a white railing, seen across a green lawn under a blue sky", "Yellow Cottage from the side lawn, with its covered porch.", "50% 45%"),
-  street: ph(p07, "The same pale yellow two-story house set back on a sloping lawn under a large shade tree, with its front porch, beside a quiet residential street", "Set back from the street on a sloping lawn, under a large tree.", "70% 40%"),
+  hero: ph(p145, "Two-storey house with pale yellow siding, a steep gabled roof, tall double-hung windows, and a covered porch with a white railing, seen across a lawn under a blue sky", "Yellow Cottage, with its pale yellow siding and covered porch.", "center 45%"),
+  street: ph(p07, "Pale yellow two-storey house with two covered porches set up a sloped lawn from a quiet residential street, with a large shade tree in front", "The house sits up a sloped lawn on a quiet, tree-lined street.", "70% 40%"),
 };
 
 export const yellowHome: HomeMicrosite = {
   id: "yellow",
-  slug: "yellow-cottage",
+  slug: "yellow",
+  legacySlugs: ["yellow-cottage"],
   name: "Yellow Cottage",
   town: { name: "Parkersburg", state: "WV", slug: "parkersburg" },
-  tagline: "A two-bedroom furnished home in Parkersburg, a two-story house with a covered porch and a big lawn.",
+  tagline: "A two-bedroom furnished home in a pale yellow house with a covered porch, on a quiet Parkersburg street.",
   summary:
-    "Yellow Cottage is a two-bedroom furnished home in Parkersburg. The published photos show the outside: a two-story house with pale yellow siding, a covered porch with a railing, and a wide lawn under mature trees on a quiet street. Interior photos are not published yet, so ask us and we will share what we have. It is set up for stays of a month or longer.",
+    "Yellow Cottage is a furnished two-bedroom home in Parkersburg. The published photos show the outside: a pale yellow house with a steep gabled roof and a covered porch, set up a sloped lawn on a quiet residential street. Interior photos are not published yet, so ask us and we will share what we have. Every detail that is not yet confirmed is marked on this page. It is set up for stays of a month or longer.",
   address: parkersburgArea,
   bedrooms: 2,
   priceGuide: "$2,295/month",
-  hero: photos.side,
+  hero: photos.hero,
   highlights: [
-    { title: "A covered porch", body: "A porch with a white railing gives you a sheltered place to sit outside.", photo: photos.side },
-    { title: "Room around the house", body: "The house sits back from a quiet residential street on a wide, sloping lawn under a large shade tree.", photo: photos.street },
-    { title: "Two bedrooms, furnished", body: "Listed as a furnished two-bedroom home with a full kitchen. Ask us for interior photos before you decide." },
+    { title: "A covered porch", body: "A roofed porch with a white railing sits at the front of the house, a spot for a chair outside.", photo: photos.hero },
+    { title: "A quiet residential street", body: "The house sits up a grassy slope from a tree-lined Parkersburg street, with neighbouring homes nearby.", photo: photos.street },
+    { title: "Two bedrooms and a full kitchen", body: "Listed as a furnished two-bedroom home with a full kitchen. Ask us for interior photos before you decide." },
   ],
   facts: [
-    { label: "Town", value: "Parkersburg, WV. The street address is shared once you inquire.", status: "listed" },
+    { label: "Location", value: "Parkersburg, WV. The street address is shared once you inquire.", status: "listed" },
     { label: "Bedrooms", value: "2", status: "listed" },
-    { label: "Monthly guide", value: "$2,295/month, the published guide for a two-bedroom home. Confirm the current rate for your dates.", status: "listed" },
-    { label: "Floors", value: "Two-story house", status: "photographed" },
-    { label: "Porch", value: "Covered porch with a railing", status: "photographed" },
+    { label: "Bathrooms", value: "One bathroom in the property record; not yet photographed", status: "confirm" },
     { label: "Furnishing", value: "Furnished rooms", status: "listed" },
     { label: "Internet", value: "Fiber-optic internet", status: "listed" },
-    { label: "Bathrooms", value: "Number of bathrooms", status: "confirm" },
-    { label: "Interior photos", value: "Not published yet; ask us for current photos", status: "confirm" },
-    { label: "Laundry", value: "Laundry access is listed; whether it is in the home is to be confirmed", status: "confirm" },
-    { label: "Parking", value: "Parking arrangement", status: "confirm" },
+    { label: "Setting", value: "Quiet setting", status: "listed" },
+    { label: "Floors", value: "The house is two storeys with two porches; which floor and entrance the cottage uses is to be confirmed", status: "confirm" },
+    { label: "Entrance", value: "Covered porch with a white railing", status: "photographed" },
+    { label: "Laundry", value: "Washer and dryer", status: "confirm" },
+    { label: "Parking", value: "Off-street parking", status: "confirm" },
     { label: "Utilities", value: "What is included in the monthly rate", status: "confirm" },
+    { label: "Sleeps", value: "Number of guests", status: "confirm" },
     { label: "Pets", value: "Pet policy", status: "confirm" },
   ],
   rooms: [
     {
-      slug: "outside",
-      name: "Outside & porch",
-      summary: "A two-story house with pale yellow siding, a covered porch, and a wide lawn.",
-      photos: [photos.side, photos.street],
+      slug: "exterior",
+      name: "Exterior & porch",
+      summary: "A pale yellow two-storey house with a gabled roof and covered porches, up a sloped lawn from the street.",
+      photos: [photos.hero, photos.street],
       notes: [
-        { text: "Two stories, pale yellow siding, white trim, and tall windows.", status: "photographed" },
-        { text: "Covered porch with a white railing.", status: "listed" },
-        { text: "Wide lawn and a large shade tree, beside a quiet residential street.", status: "photographed" },
-        { text: "Step count at the entrance, for guests who need a step-free way in.", status: "confirm" },
+        { text: "Pale yellow siding, white trim, and tall double-hung windows.", status: "photographed" },
+        { text: "Covered porch with a white railing; a second covered porch is on the other side of the house.", status: "photographed" },
+        { text: "Lawn slopes down to the sidewalk, with a large shade tree in front.", status: "photographed" },
+        { text: "Porch is listed as a feature of the home.", status: "listed" },
+        { text: "Which porch and door belong to the cottage, the step count, and any step-free entrance.", status: "confirm" },
       ],
     },
     {
       slug: "kitchen",
       name: "Kitchen",
-      summary: "Listed as a full kitchen.",
+      summary: "Listed as a full kitchen. Not yet photographed for the site.",
       photos: [],
       notes: [
         { text: "Full kitchen.", status: "listed" },
-        { text: "Appliances, cookware and dishes.", status: "confirm" },
+        { text: "Range, refrigerator, microwave, dishwasher, cookware, and dishes.", status: "confirm" },
       ],
+    },
+    {
+      slug: "living",
+      name: "Living room",
+      summary: "Not yet photographed. Ask us for current photos of the living space.",
+      photos: [],
+      notes: [{ text: "Living room furniture and layout.", status: "confirm" }],
     },
     {
       slug: "bedrooms",
       name: "Bedrooms",
-      summary: "Two private bedrooms are listed.",
+      summary: "Two furnished bedrooms are listed. They are not yet photographed.",
       photos: [],
       notes: [
         { text: "Two private bedrooms.", status: "listed" },
-        { text: "Bed sizes and which floor each bedroom is on.", status: "confirm" },
+        { text: "Bed sizes and furniture in each bedroom.", status: "confirm" },
       ],
     },
     {
       slug: "bathroom",
       name: "Bathroom",
-      summary: "Bathroom details are still to confirm.",
+      summary: "Not yet photographed. The property record lists one bathroom.",
       photos: [],
-      notes: [{ text: "Number of bathrooms, and tub or shower.", status: "confirm" }],
+      notes: [{ text: "Number of bathrooms, and whether there is a tub or a shower.", status: "confirm" }],
     },
   ],
   amenities: [
@@ -92,6 +107,7 @@ export const yellowHome: HomeMicrosite = {
       group: "Kitchen",
       items: [
         { name: "Full kitchen", status: "listed" },
+        { name: "Range and refrigerator", status: "confirm" },
         { name: "Cookware and dishes", status: "confirm" },
       ],
     },
@@ -106,13 +122,14 @@ export const yellowHome: HomeMicrosite = {
       group: "Living",
       items: [
         { name: "Furnished rooms", status: "listed" },
-        { name: "Living room", status: "confirm" },
+        { name: "Living room or sitting area", status: "confirm" },
       ],
     },
     {
       group: "Laundry & utilities",
       items: [
         { name: "Laundry access", status: "listed" },
+        { name: "Washer and dryer in the home", status: "confirm" },
         { name: "Utilities included", status: "confirm" },
       ],
     },
@@ -121,7 +138,7 @@ export const yellowHome: HomeMicrosite = {
       items: [
         { name: "Covered porch", status: "listed" },
         { name: "Lawn and shade tree", status: "photographed" },
-        { name: "Parking", status: "confirm" },
+        { name: "Off-street parking", status: "confirm" },
       ],
     },
     {
@@ -139,25 +156,19 @@ export const yellowHome: HomeMicrosite = {
   plan: {
     floors: [
       {
-        name: "Ground floor (illustrative)",
+        name: "Illustrative layout",
         rooms: [
-          { id: "porch", label: "Covered porch", kind: "porch", x: 0, y: 0, w: 22, h: 7 },
-          { id: "living", label: "Living room", kind: "living", x: 0, y: 7, w: 14, h: 13 },
-          { id: "stairs", label: "Stairs", kind: "stairs", x: 14, y: 7, w: 6, h: 13 },
-          { id: "kitchen", label: "Kitchen", kind: "kitchen", x: 20, y: 7, w: 12, h: 13 },
-        ],
-      },
-      {
-        name: "Upper floor (illustrative)",
-        rooms: [
-          { id: "bed1", label: "Bedroom one", kind: "bedroom", x: 0, y: 7, w: 14, h: 13 },
-          { id: "hall", label: "Hall", kind: "hall", x: 14, y: 7, w: 6, h: 13 },
-          { id: "bed2", label: "Bedroom two", kind: "bedroom", x: 20, y: 7, w: 12, h: 8 },
-          { id: "bath", label: "Bathroom", kind: "bath", x: 20, y: 15, w: 12, h: 5 },
+          { id: "porch", label: "Covered porch", kind: "porch", x: 0, y: 0, w: 20, h: 6 },
+          { id: "living", label: "Living room", kind: "living", x: 0, y: 6, w: 12, h: 12 },
+          { id: "kitchen", label: "Kitchen", kind: "kitchen", x: 12, y: 6, w: 10, h: 12 },
+          { id: "bath", label: "Bathroom", kind: "bath", x: 22, y: 6, w: 6, h: 8 },
+          { id: "bed1", label: "Bedroom one", kind: "bedroom", x: 0, y: 18, w: 11, h: 11 },
+          { id: "hall", label: "Hall", kind: "hall", x: 11, y: 18, w: 4, h: 11 },
+          { id: "bed2", label: "Bedroom two", kind: "bedroom", x: 15, y: 18, w: 11, h: 11 },
         ],
       },
     ],
-    note: "Illustrative concept only, not a measured plan. Only the two stories and the covered porch come from the photos. The room arrangement, the living room, and which floor the bedrooms and bathroom are on are guesses until confirmed.",
+    note: "Illustrative concept only, not a measured plan. Only the outside and porch are photographed. The kitchen, bedrooms, bathroom and living room come from the listing, and their arrangement, sizes and floor are guesses until confirmed. The house is two storeys with two porches, so the cottage may occupy one part of it.",
   },
   concepts: [],
   nearby: parkersburgNearby,
