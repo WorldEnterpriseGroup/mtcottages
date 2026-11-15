@@ -3,8 +3,6 @@ import ResponsivePhoto from "./ResponsivePhoto.astro";
 import { cottages, type Cottage } from "../data/site";
 const { cottage } = Astro.props as { cottage: Cottage };
 const mainHref = `/${cottage.path}`;
-// A microsite path is a folder ("town/home/" or Frederick's "…/index.html"); a single property page is "town/home.html".
-const hasMicrosite = cottage.path.endsWith("/") || cottage.path.endsWith("/index.html");
 ---
 
 <article class="property-card">
@@ -21,6 +19,6 @@ const hasMicrosite = cottage.path.endsWith("/") || cottage.path.endsWith("/index
     </div>
     <div class="property-meta"><span>{cottage.bedrooms}</span><span>{cottage.signals.homeType}</span><span>{cottage.signals.connectivity}</span><span>{cottage.signals.setting}</span></div>
     <p class="property-price">{cottage.price}</p>
-    <a class="property-link" href={mainHref}>{hasMicrosite ? "Explore the home site" : "View property"} <span aria-hidden="true">↗</span></a>
+    <a class="property-link" href={mainHref}>Explore the home site <span aria-hidden="true">↗</span></a>
   </div>
 </article>
