@@ -14,6 +14,10 @@ const reviewFile = process.env.REVIEW_HTML || path.resolve(__dirname, "..", ".."
 const TOTAL = 30;
 const HEADER = "Mt Cottages photo review (#10) · Suzanne Conejos";
 const NOTE = "Second bath is off the bedroom";
+// Phone screenshots of the page itself, kept in the job artifacts for review before posting.
+const screensDir = path.resolve(path.dirname(reviewFile), "review-screens");
+const shoot = (page, testInfo, name, fullPage = false) =>
+  page.screenshot({ path: path.join(screensDir, `${testInfo.project.name}-${name}.png`), fullPage });
 
 let server;
 let origin;
@@ -69,6 +73,7 @@ test("answers two cards at phone width and copies them as chat lines", async ({ 
   await expect(page.locator("#copy")).toBeVisible();
   await expect(page.locator("#save")).toBeVisible();
   await expectNoSideways(page);
+  await shoot(page, testInfo, "js-top");
 
   await page.locator("#q-B1 label.tile", { hasText: "photo-49" }).click();
   await page.locator('#q-B4 input[value="Two"]').check();
@@ -77,6 +82,8 @@ test("answers two cards at phone width and copies them as chat lines", async ({ 
 
   const expected = [HEADER, "B1: photo-49", `B4: Two | note: ${NOTE}`].join("\n");
   await page.locator("#copy").click();
+  await page.locator("#q-B1").scrollIntoViewIfNeeded();
+  await shoot(page, testInfo, "js-answered-b1");
   await expect(page.locator("#answers")).toHaveValue(expected);
   if (browserName === "chromium") {
     await expect(page.locator("#status")).toHaveText(/Copied 2 answers/);
@@ -107,6 +114,7 @@ test("answers two cards at phone width and copies them as chat lines", async ({ 
   await expect(copy.locator("#q-B4 textarea.note-input")).toHaveValue(NOTE);
   await expect(copy.locator("#progress")).toHaveText(`2 of ${TOTAL} answered`);
   await expect(copy.locator("#answers")).toHaveValue(expected);
+  await shoot(copy, testInfo, "saved-copy-full", true);
   await reopened.close();
 });
 
@@ -145,6 +153,8 @@ test("works with JavaScript off: content, inputs and the copy box render", async
     expect(await images.nth(i).evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
   }
   await expectNoSideways(page);
+  await shoot(page, testInfo, "nojs-top");
+  await shoot(page, testInfo, "nojs-full", true);
   expect(outside).toEqual([]);
   await context.close();
 });
