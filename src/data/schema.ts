@@ -55,6 +55,18 @@ export const locationCrumbs = (guide: { town: string; path: string }): Crumb[] =
   { name: guide.town, href: `/${guide.path}` },
 ];
 
+/** An FAQPage for questions that are shown, word for word, on the same page. */
+export const faqSchema = (url: string, faqs: { q: string; a: string }[]) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "@id": `${new URL(url, origin).toString()}#faq`,
+  mainEntity: faqs.map(({ q, a }) => ({
+    "@type": "Question",
+    name: q,
+    acceptedAnswer: { "@type": "Answer", text: a },
+  })),
+});
+
 /** A BreadcrumbList that matches the visible trail; hrefs are site paths or absolute URLs. */
 export const breadcrumbSchema = (trail: Crumb[]) => ({
   "@context": "https://schema.org",

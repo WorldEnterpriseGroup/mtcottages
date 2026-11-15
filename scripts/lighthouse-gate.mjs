@@ -31,6 +31,9 @@ const thresholds = {
 // Best of three: a busy CI runner can add a few hundred ms of blocking time to one run.
 const attempts = Number(process.env.LH_ATTEMPTS || 3);
 
+/** The town landing (money) pages from Growth M1 (#24, #28) are gated alongside the microsites. */
+const townLandingPages = ["/parkersburg/index.html"];
+
 /** Microsite roots are the sitemap's two-level directory URLs, e.g. /marietta/frederick/. */
 async function micrositePages() {
   if (process.env.LH_PAGES) return process.env.LH_PAGES.split(",").map((page) => page.trim()).filter(Boolean);
@@ -48,7 +51,7 @@ async function micrositePages() {
     .filter((pathname) => /^\/[a-z0-9-]+\/[a-z0-9-]+\/$/.test(pathname))
     .sort();
   if (roots.length === 0) throw new Error(`${sitemapUrl} lists no home microsites`);
-  return roots.flatMap((root) => [root, `${root}tour.html`]);
+  return [...roots.flatMap((root) => [root, `${root}tour.html`]), ...townLandingPages];
 }
 
 if (!process.env.CHROME_PATH) {
