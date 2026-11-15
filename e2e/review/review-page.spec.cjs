@@ -1,5 +1,5 @@
 // Checks for report/review.html (#10, notes 369549 and 369556): answer two cards at phone width
-// and assert the copied text, keep answers across a reload, reopen a saved filled copy, render
+// and assert the copied text, keep answers across a reload (also with storage blocked), reopen a saved filled copy, render
 // fully with JavaScript off, load nothing from the network, and never embed a banned frame.
 const fs = require("node:fs");
 const http = require("node:http");
@@ -121,6 +121,39 @@ test("answers two cards at phone width and copies them as chat lines", async ({ 
   await expect(copy.locator("#answers")).toHaveValue(expected);
   await shoot(copy, testInfo, "saved-copy-full", true);
   await reopened.close();
+});
+
+test("keeps answers across a reload where storage is blocked, and says '1 answer'", async ({ browser, browserName }, testInfo) => {
+  const context = await browser.newContext({ ...phone(testInfo) });
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  // Mimic an in-app browser or private tab that refuses localStorage.
+  await context.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() { throw new DOMException("The operation is insecure.", "SecurityError"); },
+    });
+  });
+  const page = await context.newPage();
+  const outside = trackOutsideRequests(page, origin);
+  await page.goto(`${origin}/review.html`);
+  await expect(page.locator("#storage-warning")).toBeVisible();
+  await expect(page.locator("#storage-warning")).toContainText("Copy my answers");
+
+  await page.locator('#q-B4 input[value="Two"]').check();
+  await page.locator("#q-B4 textarea.note-input").fill(NOTE);
+  await expect(page.locator("#progress")).toHaveText(`1 of ${TOTAL} answered`);
+  await page.locator("#copy").click();
+  if (browserName === "chromium") await expect(page.locator("#status")).toHaveText(/^Copied 1 answer\. /);
+  else await expect(page.locator("#status")).toHaveText(/^Copied 1 answer\. |answers below are selected/);
+  await shoot(page, testInfo, "no-storage-answered");
+
+  await page.reload();
+  await expect(page.locator("#progress")).toHaveText(`1 of ${TOTAL} answered`);
+  await expect(page.locator('#q-B4 input[value="Two"]')).toBeChecked();
+  await expect(page.locator("#q-B4 textarea.note-input")).toHaveValue(NOTE);
+  await expect(page.locator("#storage-warning")).toBeVisible();
+  expect(outside).toEqual([]);
+  await context.close();
 });
 
 test("works with JavaScript off: content, inputs and the copy box render", async ({ browser }, testInfo) => {

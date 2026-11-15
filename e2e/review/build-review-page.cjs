@@ -162,6 +162,7 @@ input[type=radio],input[type=checkbox]{accent-color:var(--brand);width:20px;heig
 button{font:inherit;font-weight:700;min-height:48px;padding:10px 16px;border-radius:24px;border:2px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
 button.secondary{background:#fff;color:var(--brand)}
 .status{min-height:1.4em;font-weight:600;margin:0 0 8px}
+.warning{background:#fff4d6;border:1px solid #c98a00;border-radius:8px;padding:10px 12px;margin:0 0 12px;font-weight:600}
 .answers-label{display:block;font-size:14px;color:var(--muted)}
 #answers{display:block;width:100%;min-height:220px;margin-top:6px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:#fbfaf7;white-space:pre-wrap;user-select:text;-webkit-user-select:text}
 .fine{font-size:13px;color:var(--muted)}
@@ -233,30 +234,75 @@ const script = String.raw`
     });
   }
 
-  function store() {
+  // Answers are kept in localStorage and, as a fallback, in the page address (#a=...), which
+  // survives a reload even where storage is blocked (some in-app browsers and private tabs).
+  var hashPrefix = "#a=";
+  var storageOk = (function () {
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify(snapshot()));
+      var probe = storageKey + ":probe";
+      window.localStorage.setItem(probe, "1");
+      window.localStorage.removeItem(probe);
+      return true;
     } catch (error) {
-      // Private mode or a file preview can block storage; the answers still live in this page.
-      if (window.console) console.warn("Answers could not be kept in this browser:", error);
+      if (window.console) console.warn("This browser blocks storage; answers are kept in the page address:", error);
+      return false;
+    }
+  })();
+
+  function store() {
+    var json = JSON.stringify(snapshot());
+    if (storageOk) {
+      try {
+        window.localStorage.setItem(storageKey, json);
+      } catch (error) {
+        storageOk = false;
+        warnNoStorage();
+        if (window.console) console.warn("Answers could not be kept in this browser:", error);
+      }
+    }
+    try {
+      if (window.history && history.replaceState) history.replaceState(null, "", hashPrefix + encodeURIComponent(json));
+    } catch (error) {
+      if (window.console) console.warn("Answers could not be kept in the page address:", error);
+    }
+  }
+
+  function parseState(raw, source) {
+    if (!raw) return null;
+    try {
+      var state = JSON.parse(raw);
+      return state && state.v === 1 && state.checked && state.text ? state : null;
+    } catch (error) {
+      if (window.console) console.warn("Ignoring unreadable saved answers from " + source + ":", error);
+      return null;
     }
   }
 
   function restore() {
-    var raw = null;
-    try {
-      raw = window.localStorage.getItem(storageKey);
-    } catch (error) {
-      if (window.console) console.warn("Saved answers could not be read:", error);
-      return;
+    var fromStorage = null;
+    var fromHash = null;
+    if (storageOk) {
+      try {
+        fromStorage = parseState(window.localStorage.getItem(storageKey), "storage");
+      } catch (error) {
+        if (window.console) console.warn("Saved answers could not be read:", error);
+      }
     }
-    if (!raw) return;
-    try {
-      var state = JSON.parse(raw);
-      if (state && state.v === 1 && state.checked && state.text) apply(state);
-    } catch (error) {
-      if (window.console) console.warn("Ignoring unreadable saved answers:", error);
+    if (location.hash.indexOf(hashPrefix) === 0) {
+      try {
+        fromHash = parseState(decodeURIComponent(location.hash.slice(hashPrefix.length)), "the page address");
+      } catch (error) {
+        if (window.console) console.warn("Ignoring a malformed page address:", error);
+      }
     }
+    var state = fromStorage;
+    if (fromHash && (!state || (fromHash.updatedAt || 0) > (state.updatedAt || 0))) state = fromHash;
+    if (state) apply(state);
+  }
+
+  function warnNoStorage() {
+    var warning = document.getElementById("storage-warning");
+    if (warning) warning.hidden = false;
   }
 
   function legacyCopy() {
@@ -275,7 +321,7 @@ const script = String.raw`
     var result = refresh();
     function done(ok) {
       if (ok) {
-        status.textContent = "Copied " + result.count + " answers. Paste them into the Tao Precision chat.";
+        status.textContent = "Copied " + result.count + (result.count === 1 ? " answer" : " answers") + ". Paste them into the Tao Precision chat.";
       } else {
         box.focus();
         box.select();
@@ -333,6 +379,8 @@ const script = String.raw`
   }
 
   restore();
+  // A saved copy may carry the warning shown when it was saved; recheck it in this browser.
+  document.getElementById("storage-warning").hidden = storageOk;
   html.setAttribute("data-js", "on");
   each(document.querySelectorAll("[data-needs-js]"), function (el) { el.hidden = false; });
   form.addEventListener("change", function () { refresh(); store(); });
@@ -379,6 +427,7 @@ async function main() {
 <noscript><p class="noscript">Scripts are off in this viewer, so nothing is counted or saved. You can still tap choices. To send them, copy the answer list at the bottom and fill it in, or reply in the chat with ID + choice.</p></noscript>
 <label class="who">Your name<input type="text" name="reviewer" value="${esc(REVIEWER)}" autocomplete="name"></label>
 <p class="progress" id="progress" aria-live="polite">${total} questions</p>
+<p class="warning" id="storage-warning" role="alert" hidden>This browser may not keep your answers if you close the page. Use Copy my answers or Save filled copy before you leave.</p>
 ${cards.join("\n")}
 <section class="send" aria-labelledby="send-title">
 <h2 id="send-title">Send your answers</h2>
