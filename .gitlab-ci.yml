@@ -1,8 +1,9 @@
-# Throwaway report branch for WorldEnterpriseGroup/mtcottages#10: builds the labelled
-# PNG set for Wardah's review in the Tao Precision chat (CEO, #10 notes 368520 and
-# 368521). One image per open question from #10 note 364397, plus the live mobile
-# Overview and Tour pages for Buck, Virginia and Frederick. Not for merge; the PNGs
-# are in this job's artifacts under report/wardah/.
+# Throwaway report branch for WorldEnterpriseGroup/mtcottages#10. Not for merge.
+# 1. The labelled PNG set (CEO notes 368520 and 368521): one image per open question from
+#    note 364397 plus the live mobile Overview and Tour pages. Artifacts: report/wardah/.
+# 2. review.html (CEO note 369549, Atlas notes 369553/369556, reviewer change 369565): one
+#    self-contained tap-to-answer page for Suzanne Conejos, checked at phone width on Android
+#    Chrome and iPhone Safari, with JavaScript on and off. Artifact: report/review.html.
 stages: [report]
 
 review-set:
@@ -11,16 +12,20 @@ review-set:
   rules:
     - if: '$CI_COMMIT_BRANCH == "report/wardah-review-set"'
     - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
-  timeout: 30 minutes
+  timeout: 40 minutes
   variables:
     BASE_URL: "https://mtcottages.com"
     REPORT_DIR: "$CI_PROJECT_DIR/report/wardah"
+    REVIEW_HTML: "$CI_PROJECT_DIR/report/review.html"
   script:
     - set -eu
+    - npm ci --no-audit --no-fund
     - npm --prefix e2e ci --no-audit --no-fund
     - node e2e/wardah-review-set.cjs
-    - ls -la "$REPORT_DIR"
     - cat "$REPORT_DIR/INDEX.txt"
+    - node e2e/review/build-review-page.cjs
+    - (cd e2e && npx playwright test -c review/playwright.config.cjs)
+    - ls -la report "$REPORT_DIR"
   artifacts:
     when: always
     expire_in: 90 days
