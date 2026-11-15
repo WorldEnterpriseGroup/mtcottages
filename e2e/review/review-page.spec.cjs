@@ -16,8 +16,13 @@ const HEADER = "Mt Cottages photo review (#10) · Suzanne Conejos";
 const NOTE = "Second bath is off the bedroom";
 // Phone screenshots of the page itself, kept in the job artifacts for review before posting.
 const screensDir = path.resolve(path.dirname(reviewFile), "review-screens");
-const shoot = (page, testInfo, name, fullPage = false) =>
-  page.screenshot({ path: path.join(screensDir, `${testInfo.project.name}-${name}.png`), fullPage });
+// WebKit cannot capture images over 32767 px, and this page is taller than that at 3x on an
+// iPhone, so there the "full" shot covers the send section instead of the whole page.
+const shoot = (page, testInfo, name, fullPage = false) => {
+  const file = path.join(screensDir, `${testInfo.project.name}-${name}.png`);
+  if (fullPage && testInfo.project.name === "iphone-safari") return page.locator(".send").screenshot({ path: file });
+  return page.screenshot({ path: file, fullPage });
+};
 
 let server;
 let origin;
