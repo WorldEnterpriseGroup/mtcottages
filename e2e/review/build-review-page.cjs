@@ -321,7 +321,7 @@ const script = String.raw`
     var result = refresh();
     function done(ok) {
       if (ok) {
-        status.textContent = "Copied " + result.count + (result.count === 1 ? " answer" : " answers") + ". Paste them into the Tao Precision chat.";
+        status.textContent = result.count === 1 ? "Copied 1 answer. Paste it into the Tao Precision chat." : "Copied " + result.count + " answers. Paste them into the Tao Precision chat.";
       } else {
         box.focus();
         box.select();

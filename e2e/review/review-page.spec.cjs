@@ -143,8 +143,8 @@ test("keeps answers across a reload where storage is blocked, and says '1 answer
   await page.locator("#q-B4 textarea.note-input").fill(NOTE);
   await expect(page.locator("#progress")).toHaveText(`1 of ${TOTAL} answered`);
   await page.locator("#copy").click();
-  if (browserName === "chromium") await expect(page.locator("#status")).toHaveText(/^Copied 1 answer\. /);
-  else await expect(page.locator("#status")).toHaveText(/^Copied 1 answer\. |answers below are selected/);
+  if (browserName === "chromium") await expect(page.locator("#status")).toHaveText("Copied 1 answer. Paste it into the Tao Precision chat.");
+  else await expect(page.locator("#status")).toHaveText(/^Copied 1 answer\. Paste it |answers below are selected/);
   await shoot(page, testInfo, "no-storage-answered");
 
   await page.reload();
