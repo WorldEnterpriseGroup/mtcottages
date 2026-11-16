@@ -262,11 +262,19 @@ test("on the live host the beacon goes to the collector as test traffic and stay
     collected.push(JSON.parse(route.request().postData() ?? "{}"));
     await route.fulfill({ status: 204 });
   });
-  await page.goto(`${liveOrigin}/marietta/frederick/index.html`);
-  const pageview = expect.objectContaining({ e: "pageview", p: "/marietta/frederick/index.html", h: "frederick", t: "webdriver" });
-  await expect.poll(() => collected).toContainEqual(pageview);
-  await expect.poll(() => beacons(page)).toContainEqual(pageview);
-  await expectNothingStored(page, context);
+  try {
+    await page.goto(`${liveOrigin}/marietta/frederick/index.html`);
+    const pageview = expect.objectContaining({ e: "pageview", p: "/marietta/frederick/index.html", h: "frederick", t: "webdriver" });
+    await expect.poll(() => collected).toContainEqual(pageview);
+    await expect.poll(() => beacons(page)).toContainEqual(pageview);
+    await expectNothingStored(page, context);
+  } finally {
+    // The proxy above is still fetching lazy photos when the assertions pass. Without this, those
+    // fetches fail with "route.fetch: Test ended" and Playwright pins the error on the next test in
+    // the worker: GitHub Pages run #122 failed "the privacy notice..." that way and never published
+    // (#83). Remove the handlers and let in-flight fetches end quietly.
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
 });
 
 test("the privacy notice explains the cookieless visit counts", async ({ page }) => {
