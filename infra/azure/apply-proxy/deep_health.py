@@ -13,6 +13,10 @@ FocusApiary/form-intake-proxy `function/src/upstream-check.js`):
   that exhausted its retries and needs staff, so the check fails.
 - **turnstile**: ``not_configured`` or ``test_key`` when the site key or secret
   is missing or is one of Cloudflare's test keys (#85); either fails the check.
+- **inquiries**: any real guest refused or only queued in the last 3 hours
+  (#85, #84; intake_outcomes).
+- **canary**: the hourly end-to-end canary failed, or none ran for 2 hours
+  (#84; intake_canary).
 
 The answer is 200 when every check passes and 503 otherwise, and is cached for
 a short time so a burst of public calls cannot multiply outbound requests.
@@ -209,12 +213,14 @@ def staff_notified(channels):
     return any(channels.get(channel, "off") != "off" for channel in STAFF_CHANNELS)
 
 
-def evaluate(environ, prepare=None, inquiries=None, notify=None):
+def evaluate(environ, prepare=None, inquiries=None, notify=None, canary=None):
     """(healthy, details) for the current settings. Not cached.
 
     ``inquiries``, when given, returns (healthy, details) for what real guests
     got from /api/apply recently (#85, intake_outcomes.summarise).
     ``notify``, when given, returns {channel: label} (intake_notify.channel_summary).
+    ``canary``, when given, returns (healthy, details) for the hourly
+    end-to-end canary (#84, intake_canary.summarise).
     """
     upstream = {UPSTREAM_SETTING: check_upstream(environ.get(UPSTREAM_SETTING, ""), prepare)}
     queues = check_queues(environ.get(STORAGE_SETTING, ""))
@@ -228,15 +234,18 @@ def evaluate(environ, prepare=None, inquiries=None, notify=None):
     if notify is not None:
         details["notify"] = notify()
         healthy = healthy and staff_notified(details["notify"])
+    if canary is not None:
+        canary_ok, details["canary"] = canary()
+        healthy = healthy and canary_ok
     return healthy, details
 
 
-def cached_evaluate(environ, prepare=None, inquiries=None, now=None, notify=None):
+def cached_evaluate(environ, prepare=None, inquiries=None, now=None, notify=None, canary=None):
     now = time.monotonic() if now is None else now
     with _cache_lock:
         if _cache["result"] is not None and now < _cache["expires_at"]:
             return _cache["result"]
-    result = evaluate(environ, prepare, inquiries, notify)
+    result = evaluate(environ, prepare, inquiries, notify, canary)
     with _cache_lock:
         _cache["result"] = result
         _cache["expires_at"] = now + CACHE_SECONDS

@@ -118,12 +118,23 @@ def test_leads_that_only_queue_are_unhealthy(tables):
     assert (details["state"], details["guest_queued"], details["guest_delivered"]) == ("guest_queued", 2, 0)
 
 
-def test_one_delivered_guest_in_the_window_is_healthy(tables):
+def test_one_refused_guest_pages_even_when_another_got_through(tables):
+    """#84, Admiral criterion 2: any non-2xx from a non-synthetic POST alerts.
+
+    The old rule ("none delivered") let one lost guest hide behind another.
+    """
     intake_outcomes.record(CONNECTION, 400, "validation", "email", now=NOW - timedelta(minutes=20))
     intake_outcomes.record(CONNECTION, 200, now=NOW - timedelta(minutes=19))
     healthy, details = intake_outcomes.summarise(CONNECTION, now=NOW)
-    assert healthy and details["state"] == "ok"
+    assert not healthy and details["state"] == "guest_refused"
     assert (details["guest_delivered"], details["guest_refused"]) == (1, 1)
+
+
+def test_only_delivered_guests_in_the_window_is_healthy(tables):
+    intake_outcomes.record(CONNECTION, 200, now=NOW - timedelta(minutes=50))
+    intake_outcomes.record(CONNECTION, 200, now=NOW - timedelta(minutes=19))
+    healthy, details = intake_outcomes.summarise(CONNECTION, now=NOW)
+    assert healthy and details["state"] == "ok" and details["guest_delivered"] == 2
 
 
 def test_refusals_older_than_the_window_are_forgotten(tables):

@@ -5,9 +5,8 @@ Function answered, so every liveness check stayed green. This module keeps one
 row per guest answer in the Function's own Table Storage (``AzureWebJobsStorage``,
 the account analytics already uses) and summarises the recent window for
 ``/api/health?deep=1``. Deep health answers 503 (``inquiries: guest_refused``
-or ``guest_queued``) when guests were refused, or their leads only queued
-because the Logic App did not take them, and no guest's lead was delivered in
-the window, and the in-cluster
+or ``guest_queued``) when any guest was refused, or their lead only queued
+because the Logic App did not take it, within the window (#84), and the in-cluster
 hourly blackbox probe of deep health (FocusApiary/monitoring-k8s,
 ``intake-synthetic``) turns that into the platform alert.
 
@@ -43,8 +42,8 @@ MAX_ROWS = 5_000
 MAX_REFUSAL_KINDS = 8
 
 
-def table_name(moment):
-    return f"{TABLE_PREFIX}{moment.year:04d}{moment.month:02d}"
+def table_name(moment, prefix=TABLE_PREFIX):
+    return f"{prefix}{moment.year:04d}{moment.month:02d}"
 
 
 def is_guest(headers, canary=False):
@@ -65,16 +64,26 @@ def _label(value):
 
 def record(connection_string, status, stage="", reason="", now=None):
     """Store one guest answer. Raises analytics.StorageError when it cannot be stored."""
+    insert(connection_string, TABLE_PREFIX, {
+        "status": int(status),
+        "stage": _label(stage),
+        "reason": _label(reason),
+    }, now)
+
+
+def insert(connection_string, prefix, fields, now=None):
+    """Store one row in the monthly table ``<prefix><YYYYMM>``, keyed by time. Raises analytics.StorageError.
+
+    Shared with the hourly canary's results (intake_canary, #84).
+    """
     now = now or datetime.now(timezone.utc)
     account = analytics._account(connection_string)
-    name = table_name(now)
+    name = table_name(now, prefix)
     entity = {
         "PartitionKey": now.date().isoformat(),
         # Sortable by time inside the day; the uuid keeps concurrent rows apart.
         "RowKey": f"{now.strftime('%H%M%S%f')}-{uuid.uuid4().hex}",
-        "status": int(status),
-        "stage": _label(stage),
-        "reason": _label(reason),
+        **fields,
     }
     analytics._ensure_table(account, name)
     result, _headers, _body = analytics._request(account, "POST", name, body=entity, extra_headers={"Prefer": "return-no-content"})
@@ -87,14 +96,14 @@ def record(connection_string, status, stage="", reason="", now=None):
         raise analytics.StorageError(f"insert_{result}")
 
 
-def _rows_since(account, since):
-    """Rows newer than ``since`` from this month's table and, across a month boundary, the last one."""
+def rows_since(account, since, prefix=TABLE_PREFIX, select="PartitionKey,RowKey,status,stage,reason", now=None):
+    """Rows newer than ``since`` from ``now``'s monthly table and, across a month boundary, the one before."""
     rows = []
-    names = sorted({table_name(since), table_name(datetime.now(timezone.utc))})
+    names = sorted({table_name(since, prefix), table_name(now or datetime.now(timezone.utc), prefix)})
     low_partition = since.date().isoformat()
     low_row = since.strftime("%H%M%S%f")
     for name in names:
-        query = {"$filter": f"PartitionKey ge '{low_partition}'", "$select": "PartitionKey,RowKey,status,stage,reason"}
+        query = {"$filter": f"PartitionKey ge '{low_partition}'", "$select": select}
         while True:
             status, headers, body = analytics._request(account, "GET", f"{name}()", query=query)
             if status == 404:
@@ -130,12 +139,14 @@ QUEUED_STATUS = 202  # Intake refused or failed; the lead waits on intake-retry.
 def summarise(connection_string, now=None, window_hours=WINDOW_HOURS):
     """(healthy, details) for deep health.
 
-    healthy is False only when at least one guest was refused or queued and no
-    guest's inquiry reached the Logic App in the window. A 202 counts against
-    health: it means the Logic App (or Dynamics 365 behind it) did not take the
-    lead, which is how #85's leads were lost while guests saw "received". One
-    guest fixing a typo and sending again is fine; a host where no guest's
-    inquiry gets through is not. A storage problem reports
+    healthy is False when any real guest got a non-2xx answer, or a 202, in the
+    window (#84, Admiral criterion 2: an alert fires on any non-2xx from a
+    non-synthetic POST). A 202 counts against health: it means the Logic App (or
+    Dynamics 365 behind it) did not take the lead, which is how #85's leads were
+    lost while guests saw "received". Another guest getting through does not
+    excuse a refused one: the form validates before it posts, so a refusal a
+    real browser receives is a lost inquiry or a defect, and at this volume
+    (about ten guests a month) each one is worth a look. A storage problem reports
     ``unknown_<reason>`` and stays healthy, like the queue checks: deep health
     must not page on its own plumbing.
     """
@@ -143,7 +154,7 @@ def summarise(connection_string, now=None, window_hours=WINDOW_HOURS):
     since = now - timedelta(hours=window_hours)
     try:
         account = analytics._account(connection_string)
-        rows = _rows_since(account, since)
+        rows = rows_since(account, since, now=now)
     except analytics.StorageError as error:
         return True, {"state": f"unknown_{error.reason}", "window_hours": window_hours}
     statuses = [int(row.get("status", 0) or 0) for row in rows]
@@ -155,7 +166,7 @@ def summarise(connection_string, now=None, window_hours=WINDOW_HOURS):
         key = ":".join(part for part in (str(row.get("status", "")), row.get("stage", ""), row.get("reason", "")) if part)
         kinds[key] = kinds.get(key, 0) + 1
     top = dict(sorted(kinds.items(), key=lambda item: -item[1])[:MAX_REFUSAL_KINDS])
-    healthy = delivered > 0 or not (refused_rows or queued)
+    healthy = not (refused_rows or queued)
     state = "ok" if healthy else ("guest_refused" if refused_rows else "guest_queued")
     return healthy, {
         "state": state,
@@ -167,14 +178,14 @@ def summarise(connection_string, now=None, window_hours=WINDOW_HOURS):
     }
 
 
-def purge(connection_string, today=None):
-    """Delete monthly tables older than RETENTION_MONTHS. Returns the deleted names."""
+def purge(connection_string, today=None, prefix=TABLE_PREFIX):
+    """Delete ``<prefix>`` monthly tables older than RETENTION_MONTHS. Returns the deleted names."""
     today = today or datetime.now(timezone.utc).date()
     account = analytics._account(connection_string)
     month_index = today.year * 12 + today.month - 1 - RETENTION_MONTHS
-    oldest_kept = f"{TABLE_PREFIX}{month_index // 12:04d}{month_index % 12 + 1:02d}"
+    oldest_kept = f"{prefix}{month_index // 12:04d}{month_index % 12 + 1:02d}"
     status, _headers, body = analytics._request(account, "GET", "Tables", query={
-        "$filter": f"TableName ge '{TABLE_PREFIX}' and TableName lt '{oldest_kept}'",
+        "$filter": f"TableName ge '{prefix}' and TableName lt '{oldest_kept}'",
     })
     if status != 200:
         raise analytics.StorageError(f"list_tables_{status}")
@@ -184,7 +195,7 @@ def purge(connection_string, today=None):
         raise analytics.StorageError("list_tables_unreadable") from error
     deleted = []
     for name in names:
-        if not re.fullmatch(rf"{TABLE_PREFIX}\d{{6}}", name or "") or name >= oldest_kept:
+        if not re.fullmatch(rf"{prefix}\d{{6}}", name or "") or name >= oldest_kept:
             continue
         status, _headers, _body = analytics._request(account, "DELETE", f"Tables('{name}')")
         if status not in (204, 404):

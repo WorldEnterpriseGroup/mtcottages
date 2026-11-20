@@ -24,6 +24,7 @@ import azure.functions as func
 
 import analytics
 import deep_health
+import intake_canary
 import intake_notify
 import intake_outcomes
 import managed_identity
@@ -50,12 +51,17 @@ LOGICAPP_AUTH_MANAGED_IDENTITY = "managed-identity"
 # (same as FocusApiary/form-intake-proxy).
 LOGICAPP_TOKEN_AUDIENCE = "https://management.core.windows.net/"
 MAX_LOGICAPP_RESPONSE_BYTES = 64 * 1_024
-# End-to-end canary (#16). A request whose X-Intake-Canary header matches the
-# CANARY_TOKEN setting (a Key Vault reference) skips Turnstile and becomes a
-# fixed synthetic lead: the identity fields below and CANARY_GUEST_EMAIL replace
-# whatever was sent, so a canary can never carry a real person's data. The
-# Logic App sees CANARY_LOGICAPP_HEADER and deletes the lead it created in the
-# same run. Both settings must be present, or canary mode is off.
+# End-to-end canary (#16, #84). A request whose X-Intake-Canary header matches
+# a canary token skips Turnstile and becomes a fixed synthetic lead: the
+# identity fields below and the canary email replace whatever was sent, so a
+# canary can never carry a real person's data. The Logic App sees
+# CANARY_LOGICAPP_HEADER and creates and deletes the lead in its Route_Canary
+# branch, away from the sales queue. Two kinds of token:
+#   - "static": the CANARY_TOKEN setting (a Key Vault reference), used by the
+#     on-demand canary:intake CI job; CANARY_GUEST_EMAIL must be set too.
+#   - "hourly": intake_canary.hourly_token, minted by this app's own timer
+#     (run_intake_canary) from the host storage key. It queues no notification
+#     and a failed one is answered 502, never queued for redelivery.
 CANARY_REQUEST_HEADER = "X-Intake-Canary"
 CANARY_LOGICAPP_HEADER = "X-Intake-Canary-Run"
 MIN_CANARY_TOKEN_LENGTH = 32
@@ -295,6 +301,11 @@ def _deep_health_requested(req):
     return query.get("deep", [""])[0] == "1"
 
 
+def _canary_health():
+    """Deep health's canary check (#84): the latest hourly canary failed, or none ran for 2 hours."""
+    return intake_canary.summarise(os.environ.get(analytics.STORAGE_SETTING, ""))
+
+
 def _guest_inquiries():
     """Deep health's guest-inquiry check (#85): unhealthy when guests were refused or queued and none delivered."""
     return intake_outcomes.summarise(os.environ.get(analytics.STORAGE_SETTING, ""))
@@ -310,7 +321,7 @@ def _health_response(req):
     if not _deep_health_requested(req):
         return _response(payload, 200, req.headers.get("Origin", ""))
     healthy, details = deep_health.cached_evaluate(
-        os.environ, _intake_target, _guest_inquiries, notify=intake_notify.channel_summary
+        os.environ, _intake_target, _guest_inquiries, notify=intake_notify.channel_summary, canary=_canary_health
     )
     payload.update(details)
     if not healthy:
@@ -733,20 +744,35 @@ def _canary_guest_email():
     return value if len(value) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value) else ""
 
 
-def _canary_request(req):
-    """True when the request carries the configured canary token (#16)."""
-    expected = os.environ.get("CANARY_TOKEN", "").strip()
-    if len(expected) < MIN_CANARY_TOKEN_LENGTH or not _canary_guest_email():
-        return False
+CANARY_STATIC = "static"
+CANARY_HOURLY = "hourly"
+
+
+def _canary_kind(req):
+    """``static``, ``hourly`` or ``""`` for the request's canary token (#16, #84)."""
     presented = req.headers.get(CANARY_REQUEST_HEADER, "").strip()
     if not presented:
-        return False
-    return hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+        return ""
+    expected = os.environ.get("CANARY_TOKEN", "").strip()
+    if (
+        len(expected) >= MIN_CANARY_TOKEN_LENGTH
+        and _canary_guest_email()
+        and hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+    ):
+        return CANARY_STATIC
+    if intake_canary.is_hourly_token(presented, os.environ.get(analytics.STORAGE_SETTING, "")):
+        return CANARY_HOURLY
+    return ""
+
+
+def _canary_request(req):
+    """True when the request carries a valid canary token."""
+    return bool(_canary_kind(req))
 
 
 def _canary_lead(outbound):
     """The fixed synthetic lead a canary request becomes."""
-    return {**outbound, **CANARY_LEAD_FIELDS, "email": _canary_guest_email()}
+    return {**outbound, **CANARY_LEAD_FIELDS, "email": _canary_guest_email() or intake_canary.FALLBACK_EMAIL}
 
 
 def _deliver_to_intake(callback_url, outbound, canary=False):
@@ -883,7 +909,8 @@ def _apply(req, retry, notify):
         logger.warning("Inquiry rejected at screening")
         return _response({"success": False, "message": screening_error, "stage": "screening"}, 400, origin)
 
-    canary = _canary_request(req)
+    canary_kind = _canary_kind(req)
+    canary = bool(canary_kind)
     turnstile_error = None if canary else _verify_turnstile(req, payload)
     if turnstile_error:
         status_code, message, *details = turnstile_error
@@ -924,6 +951,18 @@ def _apply(req, retry, notify):
         outbound = _canary_lead(outbound)
         logger.info("Canary inquiry: %s", submission_id)
     status, reason = _deliver_to_intake(callback_url, outbound, canary)
+    if canary_kind == CANARY_HOURLY:
+        # The hourly canary (#84) proves the path and nothing else: no staff or
+        # guest notification, and a failure is its answer, never a queued lead.
+        if status is not None and 200 <= status < 300:
+            logger.info("Hourly canary delivered and deleted: %s", submission_id)
+            return _response({"success": True, "message": ACCEPTED_MESSAGE}, 200, origin)
+        logger.error("Hourly canary not accepted by intake (%s): %s", reason, submission_id)
+        return _response(
+            {"success": False, "message": "Canary not accepted by intake", "stage": "intake", "reason": reason},
+            502,
+            origin,
+        )
     if status is not None and 200 <= status < 300:
         _remember_accepted_submission(submission_id)
         logger.info("Inquiry delivered to intake: %s", submission_id)
@@ -992,6 +1031,39 @@ def send_intake_notification(message: func.QueueMessage) -> None:
             f"{envelope['channel']} for {envelope['submissionId']} failed on attempt {attempt}: {error}"
         ) from None
     logger.info("Sent %s for %s on attempt %s", envelope["channel"], envelope["submissionId"], attempt)
+
+
+def _run_canary(url, drill=False):
+    """Send one canary and store its outcome. Returns (ok, status, reason, submission_id)."""
+    connection_string = os.environ.get(analytics.STORAGE_SETTING, "")
+    ok, status, reason, submission_id = intake_canary.send(connection_string, url)
+    try:
+        intake_canary.record(connection_string, ok, status, reason, drill=drill)
+    except analytics.StorageError as error:
+        # Deep health then reports the canary missing within two hours, which pages.
+        logger.error("Canary %s outcome not recorded: %s", submission_id, error.reason)
+    return ok, status, reason, submission_id
+
+
+@app.timer_trigger(schedule="0 17 * * * *", arg_name="timer", run_on_startup=False)
+def run_intake_canary(timer: func.TimerRequest) -> None:
+    """Hourly end-to-end canary (#84): see intake_canary.py. A failure is stored, then raised so the run shows failed."""
+    ok, status, reason, submission_id = _run_canary(intake_canary.CANARY_URL)
+    if not ok:
+        raise RuntimeError(f"intake canary {submission_id} failed: HTTP {status} {reason}")
+    logger.info("Intake canary %s passed: Dynamics 365 lead created and deleted", submission_id)
+
+
+@app.queue_trigger(arg_name="message", queue_name=intake_canary.DRILL_QUEUE, connection=INTAKE_QUEUE_CONNECTION)
+def drill_intake_canary(message: func.QueueMessage) -> None:
+    """Run the canary on demand (#84): ``drill`` against a missing route (a controlled failure), ``run`` for real.
+
+    infra/azure/intake-canary-drill.sh enqueues the message. Never raises for a
+    canary outcome: a drill is meant to fail, and a retry would only repeat it.
+    """
+    command, url = intake_canary.drill_target(message.get_body())
+    ok, status, reason, submission_id = _run_canary(url, drill=command == "drill")
+    logger.warning("Canary %s (%s): ok=%s HTTP %s %s", command, submission_id, ok, status, reason)
 
 
 @app.route(route="api/health", methods=["GET"])
@@ -1101,6 +1173,11 @@ def purge_analytics(timer: func.TimerRequest) -> None:
     except analytics.StorageError as error:
         raise RuntimeError(f"guest-inquiry outcome retention failed: {error.reason}") from None
     logger.info("Guest-inquiry outcome retention deleted %d monthly tables: %s", len(deleted), ", ".join(deleted) or "none")
+    try:
+        deleted = intake_canary.purge(os.environ.get(analytics.STORAGE_SETTING, ""))
+    except analytics.StorageError as error:
+        raise RuntimeError(f"canary outcome retention failed: {error.reason}") from None
+    logger.info("Canary outcome retention deleted %d monthly tables: %s", len(deleted), ", ".join(deleted) or "none")
 
 
 # ---------------------------------------------------------------------------

@@ -184,11 +184,12 @@ A push to `gh-pages` that changes `infra/azure/apply-proxy/` or `.gitlab-ci.yml`
 - `queues`: the approximate depth of `intake-retry` (informational) and of the two poison queues. Any message in `intake-retry-poison` or `intake-notify-poison` fails the check: a lead or a notification has run out of retries and needs staff (below). It reads the depth with the host storage connection string. If that setting is not key-based, the depths read `unknown` and do not fail the check.
 - `notify`: how each channel is sent, `graph`, `acs`, `on` or `off` (#93). When both `staff-email` and `teams` are `off`, an accepted inquiry becomes a lead that no person is told about, so the check fails.
 - `turnstile`: `ok`, `not_configured`, or `test_key`. `test_key` means the site key or the secret is a Cloudflare test key, so no real guest token can verify. Either failure label fails the check (#85).
-- `inquiries`: what real guests got from `POST /api/apply` in the last 3 hours (#85), from `intake_outcomes.py`. `guest_refused` or `guest_queued` fails the check: at least one guest was refused (non-2xx) or only queued (202: the Logic App or Dynamics 365 behind it did not take the lead), and no guest's lead was delivered (200). That is how #85 went unseen for weeks while every liveness check stayed green. The detail holds `guest_delivered`, `guest_queued`, `guest_refused` and the top refusals as `status:stage:reason` labels. One guest who fixes a typo and sends again is fine. `unknown_<reason>` means the outcome table could not be read and does not fail the check.
+- `inquiries`: what real guests got from `POST /api/apply` in the last 3 hours (#85), from `intake_outcomes.py`. `guest_refused` or `guest_queued` fails the check: at least one guest was refused (non-2xx) or only queued (202: the Logic App or Dynamics 365 behind it did not take the lead). That is how #85 went unseen for weeks while every liveness check stayed green. Since #84 one refused guest fails the check even when another guest got through (Admiral criterion 2: any non-2xx from a non-synthetic POST alerts). The form validates before it posts, so a refusal a real browser receives is a lost inquiry or a defect, and at about ten guests a month each one is worth a look. The detail holds `guest_delivered`, `guest_queued`, `guest_refused` and the top refusals as `status:stage:reason` labels. `unknown_<reason>` means the outcome table could not be read and does not fail the check.
+- `canary`: the hourly end-to-end canary (#84, below). `ok` when the latest attempt passed within 2 hours; `failed` when the latest attempt failed (a drill says `drill: true`); `missing` when no attempt ran for 2 hours. Both fail the check. The detail holds `last_at`, `last_status`, `last_reason` and the attempt count.
 
   The Function writes one row per guest answer to the monthly Table Storage table `mtcintake<YYYYMM>` in the host storage account: the HTTP status and the stage and reason labels, never a field value, IP address, user agent or submission id. `purge_analytics` keeps 3 months. A guest is a browser user agent (`Mozilla`, not a bot or headless browser) posting with `Origin: https://stay.mtcottages.com`. Canary requests, blackbox probes (no browser user agent, no Origin) and webdriver-driven browsers (the form sends `X-Automated-Browser: 1` when `navigator.webdriver` is set, which covers the Playwright smoke) are never counted. Every refused guest also logs `Guest inquiry refused: <status> <stage> <reason>` to Application Insights.
 
-The body holds labels and counts only, never a URL, key or lead field. The hourly in-cluster blackbox probe (`check=upstream-health`, FocusApiary/monitoring-k8s) is what turns a 503 into an alert.
+The body holds labels and counts only, never a URL, key or lead field. The hourly in-cluster blackbox probe (`check=upstream-health`, FocusApiary/monitoring-k8s `probe-intake-synthetic.yaml`) is what turns a 503 into an alert: two consecutive failed hourly probes fire `IntakeHourlyCheckFailing` (`prometheusrule-intake-synthetic.yaml`) through Alertmanager. So every intake failure #84 lists pages through one path: a guest's non-2xx (`inquiries`), a failed Logic App run or D365 create/delete (`canary` failed, or `inquiries: guest_queued`), a canary that did not run for 2 hours (`canary: missing`), and a poisoned queue (`queues`).
 
 **Recovering a poisoned message.** Do not copy lead data into a ticket or chat. In the Storage account's `intake-retry-poison` queue, fix the cause (look up the reason in the Function logs by `submissionId`), then move the message back to `intake-retry`, where `redeliver_intake` sends it again with the same `submissionId`. For `intake-notify-poison`, move it back to `intake-notify`. A poison message expires 7 days after it lands there, so recovery has to happen within that window.
 
@@ -207,42 +208,32 @@ Run it with "Run pipeline" on `gh-pages` and `INTAKE_LOSS_COUNT=true`; add `INTA
 
 The runner's certificate SP needs Log Analytics Reader on the workspace (or resource-context Reader on the Front Door profile) and Logic App Operator on the workflow (note_379524 on #12). Without a role, the job names the one it is missing and fails. Post only the aggregates on #12.
 
-### End-to-end canary (#16)
+### Hourly end-to-end canary (#84)
 
-The scheduled `canary:intake` job (`infra/azure/intake-canary.sh`) sends one synthetic inquiry through the real path: Front Door, the proxy, the Logic App and Dynamics 365. It passes only when all three hold:
+`run_intake_canary` (`intake_canary.py`), a timer in the Function app itself, sends one declared-synthetic inquiry every hour at minute 17 through the public path a guest's browser uses: `POST https://stay.mtcottages.com/api/apply` through Front Door with the guest form's payload shape. It passes only on HTTP 200 with `success: true`. The proxy answers 200 only when the Logic App answered 2xx, and the Logic App's `Route_Canary` branch answers 201 only after it **created and deleted** the `[canary]` lead in Dynamics 365. So a pass is the D365 outcome, not just liveness. Each attempt is stored (ok, status, a reason label, drill flag; nothing else) in `mtccanary<YYYYMM>`, kept 3 months by `purge_analytics`, and deep health's `canary` check reads it.
 
-1. The proxy answers 200, meaning the Logic App created the lead. A 202 means the lead was queued instead, so the job fails.
-2. The Logic App run for that submission succeeded. The job finds the run by `clientTrackingId`, which the proxy sets to the `submissionId` for every inquiry, not only canaries.
-3. `Delete_Canary_D365_Lead` succeeded in that run, so the canary leaves no lead behind.
+The canary is never a real application, and it never reaches a guest or the sales queue:
 
-The canary is never a real application:
+- **Declared synthetic.** It sends `X-Intake-Canary` with an hourly token: HMAC-SHA256 of the UTC hour, keyed by the host storage key (`intake_canary.hourly_token`). Only this Function app can mint it, the proxy accepts this hour's and the last hour's only, and nothing new has to be provisioned. Its user agent is `mtcottages-intake-canary`. Only a request with a valid canary token skips Turnstile.
+- **Fixed synthetic identity.** The proxy replaces the name, phone, message and email with fixed values (`CANARY_LEAD_FIELDS`; the email is `CANARY_GUEST_EMAIL` or the undeliverable `intake-canary@example.invalid`), whatever was sent, and never counts a canary as a guest.
+- **Routed to a discard lead.** On the proxy's `X-Intake-Canary-Run: 1` header, the Logic App's `Route_Canary` branch takes over. It runs the business-unit and owner-team lookups, then creates a `[canary]` lead (Cold, do-not-contact) **without** a sales-team owner, deletes it, and only then answers 201. If the create or the delete fails, it answers 500 and the run ends `Failed` (`IntakeCanaryFailed`). It never reaches `Create_D365_Applicant_Lead`. Until #18 gives the Logic App its own application user, the canary lead briefly belongs to the Dynamics connection's identity.
+- **No side effects.** An hourly canary queues no staff email, Teams card or guest acknowledgment. A failed one is answered 502 (`stage: intake`) and is never queued for redelivery, so it cannot end up in `intake-retry-poison`.
 
-- The proxy treats a request as a canary only when its `X-Intake-Canary` header matches `CANARY_TOKEN` (constant-time comparison, at least 32 characters). Only such a request skips Turnstile.
-- The proxy then replaces the name, phone, message and email with fixed synthetic values (`CANARY_LEAD_FIELDS` and `CANARY_GUEST_EMAIL`), whatever was sent.
-- On the proxy's `X-Intake-Canary-Run: 1` header, the Logic App's `Route_Canary` branch takes over (#84). It still runs the business-unit and owner-team lookups, then creates a `[canary]` lead (Cold, do-not-contact) **without** binding it to the sales team, deletes it, and only then answers 201. If the create or delete fails, the run answers 500 and ends `Failed` (`IntakeCanaryFailed`), so both the canary job and the `RunsFailed` alert fire. The canary never reaches `Create_D365_Applicant_Lead`, the sales queue or a real guest path. Until #18 gives the Logic App its own application user, the canary lead briefly belongs to the Dynamics connection's identity.
+The canary skips Turnstile, so it cannot see a guest-only failure like #85. That path is covered by the `inquiries` check above, the stage-labelled 400s, the real-browser Turnstile check in `smoke:apply-proxy`, and the #85 CI real-form gate.
 
-Its staff email, Teams card and guest acknowledgment carry a `[canary]` prefix and the note "No action is needed". The guest acknowledgment goes to the canary mailbox, which is the evidence for #14.
+**Drill (prove the alert fires).** `infra/azure/intake-canary-drill.sh drill` puts `drill` on the Function's `intake-canary-drill` queue. `drill_intake_canary` then sends the same canary to `/api/apply-canary-drill`, a route that does not exist, and stores the failure with `drill: true`. Deep health turns 503 (`canary: failed`), and two consecutive failed hourly probes fire `IntakeHourlyCheckFailing`. `intake-canary-drill.sh run` sends a real canary at once, which turns deep health green again (so does the next hourly run). The script needs an `az` login that may read the storage account key; it passes the key to `az` only through `AZURE_STORAGE_KEY` and never prints it. It changes no setting.
 
-Turning it on, in this order:
+When the canary fails, the Function log (Application Insights) has `intake canary <submissionId> failed: HTTP <status> <reason>`. Find the Logic App run by that client tracking id. If the delete failed, delete the `Intake Canary` lead in Dynamics by hand.
 
-1. **Infra (FocusApiary/infrastructure):**
-   - Create the secret `mtcottages-intake-canary-token` (random, 48 characters or more) in `omlab-secrets`.
-   - Grant the runner's certificate SP Key Vault Secrets User on it.
-   - Grant the same SP Logic App Operator on `mtcottages/mtcottages-intake`.
-   - Grant the Function App's identity read access to the secret.
-2. **App settings:**
-   - `CANARY_TOKEN` as a Key Vault reference to that secret.
-   - `CANARY_GUEST_EMAIL` set to a mailbox we own, for example a `stay@` alias. It is not a secret.
+### On-demand canary audit (#16)
 
-   Canary mode stays off while either one is missing.
-3. **Logic App:** deploy the definition with `Route_Canary` (#13), before the first canary runs.
-4. **Schedule:** set the CI variable `INTAKE_CANARY_ENABLED=true` on a `gh-pages` pipeline schedule. Every 15 minutes, together with the Logic App `RunsFailed` alert evaluated over 15 minutes, meets the "breaking the Logic App fires an alert within 15 minutes" bar. Use "Run pipeline" on `gh-pages` with the same variable for a one-off check.
+`canary:intake` (`infra/azure/intake-canary.sh`, "Run pipeline" on `gh-pages` with `INTAKE_CANARY_ENABLED=true`) is the deeper, on-demand check. It reads the Logic App run by `clientTrackingId` and checks that `Delete_Canary_D365_Lead` succeeded. It uses the static `CANARY_TOKEN` (a Key Vault reference) and, unlike the hourly canary, also queues the `[canary]` staff email, Teams card and guest acknowledgment to `CANARY_GUEST_EMAIL`, which is the evidence for #14. It needs, from FocusApiary/infrastructure#896:
 
-**Paging (#84).** A failed canary also posts an Adaptive Card ("Stay inquiry intake is failing", the failed step and the pipeline link) to the Teams intake channel. The job reads the Teams Workflows webhook URL from `omlab-secrets` by the name in the CI variable `INTAKE_CANARY_PAGE_SECRET_NAME` (set it to the secret behind the Function's `TEAMS_INTAKE_WEBHOOK_URL` reference; unset, the job logs "PAGE: not configured"), so the runner SP needs Key Vault Secrets User on that secret too. It keeps the URL in a 0600 curl config file, never in argv or the log. If the secret cannot be read, the job says so and stays red; a paging problem never hides the canary failure.
+- the secret `mtcottages-intake-canary-token` (48+ random characters) in `omlab-secrets`, with Key Vault Secrets User for the runner SP and the Function identity;
+- Logic App Operator on `mtcottages/mtcottages-intake` for the runner SP;
+- the app settings `CANARY_TOKEN` (Key Vault reference) and `CANARY_GUEST_EMAIL` (a mailbox we own). Static canary mode stays off while either is missing.
 
-The canary skips Turnstile, so it cannot see a guest-only failure like #85. The real-browser `smoke:apply-proxy` Turnstile check and the stage-labelled 400s cover that path.
-
-When a canary fails, the job log names the step that failed and the `submissionId`. Look up that run in the Logic App run history by its client tracking id. If cleanup failed, delete the `Intake Canary` lead in Dynamics by hand.
+On failure it also posts an Adaptive Card to the Teams intake channel, with the webhook URL read from `omlab-secrets` by the name in `INTAKE_CANARY_PAGE_SECRET_NAME` and kept out of argv and the log. A hand-run canary never republishes the proxy or the Logic App.
 
 To publish the current commit again without a code change, start a pipeline on `gh-pages` from the GitLab UI ("Run pipeline").
 

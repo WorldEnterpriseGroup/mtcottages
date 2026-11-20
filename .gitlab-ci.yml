@@ -48,6 +48,7 @@ variables:
     jq empty infra/azure/*.json
     bash -n infra/azure/intake-logicapp.sh
     bash -n infra/azure/intake-canary.sh
+    bash -n infra/azure/intake-canary-drill.sh
     bash -n infra/azure/analytics-verify.sh
     bash -n infra/azure/intake-loss-count.sh
     yq -o=json 'explode(.)' .gitlab-ci.yml | python3 -I scripts/check-ci-runner-contract.py
@@ -298,7 +299,7 @@ test:apply-proxy:
   image: "harbor.focuscell.org/dockerhub-proxy/library/python:3.14-slim"
   script:
     - python3 -m pip install --disable-pip-version-check --no-input --quiet "pytest>=8,<9"
-    - python3 -m py_compile infra/azure/apply-proxy/function_app.py infra/azure/apply-proxy/intake_notify.py infra/azure/apply-proxy/deep_health.py infra/azure/apply-proxy/managed_identity.py infra/azure/apply-proxy/analytics.py infra/azure/apply-proxy/intake_outcomes.py infra/azure/apply-proxy/ci/synthetic_host.py
+    - python3 -m py_compile infra/azure/apply-proxy/function_app.py infra/azure/apply-proxy/intake_notify.py infra/azure/apply-proxy/deep_health.py infra/azure/apply-proxy/managed_identity.py infra/azure/apply-proxy/analytics.py infra/azure/apply-proxy/intake_outcomes.py infra/azure/apply-proxy/intake_canary.py infra/azure/apply-proxy/ci/synthetic_host.py
     - python3 -m pytest -q infra/azure/apply-proxy/tests
 
 # The intake gate (#85): every real guest inquiry got HTTP 400 for weeks and
@@ -407,7 +408,7 @@ package:apply-proxy:
   script:
     - cd infra/azure/apply-proxy
     - printf '%s\n' "$CI_COMMIT_SHA" > BUILD_COMMIT
-    - python3 -I -m zipfile -c "$CI_PROJECT_DIR/apply-proxy.zip" function_app.py intake_notify.py deep_health.py managed_identity.py analytics.py intake_outcomes.py host.json requirements.txt index.html BUILD_COMMIT
+    - python3 -I -m zipfile -c "$CI_PROJECT_DIR/apply-proxy.zip" function_app.py intake_notify.py deep_health.py managed_identity.py analytics.py intake_outcomes.py intake_canary.py host.json requirements.txt index.html BUILD_COMMIT
     - python3 -I -m zipfile -l "$CI_PROJECT_DIR/apply-proxy.zip"
   artifacts:
     paths:
