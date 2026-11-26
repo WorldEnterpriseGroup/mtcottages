@@ -47,7 +47,6 @@ variables:
     python3 -I scripts/check-form-parity.py
     jq empty infra/azure/*.json
     bash -n infra/azure/intake-logicapp.sh
-    bash -n infra/azure/intake-canary.sh
     bash -n infra/azure/analytics-verify.sh
     bash -n infra/azure/intake-loss-count.sh
     yq -o=json 'explode(.)' .gitlab-ci.yml | python3 -I scripts/check-ci-runner-contract.py
@@ -577,17 +576,15 @@ package:intake-scripts:
   rules:
     - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $INTAKE_LOGICAPP_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE != "schedule"'
       changes: *intake_logicapp_paths
-    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && ($INTAKE_LOGICAPP_DRIFT == "true" || $INTAKE_CANARY_ENABLED == "true" || $INTAKE_LOSS_COUNT == "true")'
+    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && ($INTAKE_LOGICAPP_DRIFT == "true" || $INTAKE_LOSS_COUNT == "true")'
     - when: never
   script:
     - bash -n infra/azure/intake-logicapp.sh
-    - bash -n infra/azure/intake-canary.sh
     - bash -n infra/azure/intake-loss-count.sh
     - jq empty infra/azure/mtcottages-intake.definition.json infra/azure/mtcottages-intake.parameters.json
   artifacts:
     paths:
       - infra/azure/intake-logicapp.sh
-      - infra/azure/intake-canary.sh
       - infra/azure/intake-loss-count.sh
       - infra/azure/mtcottages-intake.definition.json
       - infra/azure/mtcottages-intake.parameters.json
@@ -649,27 +646,118 @@ drift:intake-logicapp:
   script:
     - bash infra/azure/intake-logicapp.sh drift
 
-# End-to-end canary (#16): one synthetic inquiry through Front Door, the proxy,
-# the Logic App and Dynamics 365, then proof the canary lead was deleted. A
-# failure fails this scheduled pipeline (pipeline-failure email) and the Logic
-# App's own RunsFailed alert fires. Off until the canary token, CANARY_TOKEN and
-# CANARY_GUEST_EMAIL app settings and the runner identity's Key Vault and
-# Logic App Operator roles exist (README, "End-to-end canary").
+# The canary itself is the Rust binary crates/intake-canary (#84,
+# docs/adr/0001-intake-canary-in-rust.md). This job tests it and builds a
+# static musl binary; canary:intake runs it on the azure-deploy runner, which
+# takes no checkout, so the binary travels as an artifact.
+rust:intake-canary:
+  stage: package
+  # renovate: datasource=docker depName=rust
+  image: harbor.focuscell.org/dockerhub-proxy/library/rust:1-alpine
+  needs: []
+  interruptible: true
+  variables:
+    CARGO_HOME: ${CI_PROJECT_DIR}/.cargo-home
+    CARGO_TERM_COLOR: never
+  cache:
+    key:
+      files:
+        - Cargo.lock
+    paths:
+      - .cargo-home/registry/
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        paths:
+          - Cargo.toml
+          - Cargo.lock
+          - crates/**/*
+          - .gitlab-ci.yml
+    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && $INTAKE_CANARY_ENABLED == "true"'
+    - when: never
+  script:
+    - apk add --no-cache musl-dev gcc
+    - rustup component add rustfmt clippy
+    - cargo fmt --all --check
+    - cargo clippy --locked --all-targets -- -D warnings
+    - cargo test --locked
+    - cargo build --locked --release --bin intake-canary
+    - mkdir -p dist && cp target/release/intake-canary dist/intake-canary
+    - env -i ./dist/intake-canary 2>&1 | grep -q 'AZURE_FUNCTION_SUBSCRIPTION_ID is not set'
+  artifacts:
+    paths:
+      - dist/intake-canary
+    expire_in: 1 day
+
+# End-to-end intake canary (#16, #84): one synthetic inquiry through the real
+# path, then the Logic App run and its cleanup action, paging Teams on failure.
+# Off until the canary token, CANARY_TOKEN and CANARY_GUEST_EMAIL app settings
+# and the runner identity's Key Vault and Logic App Operator roles exist
+# (infra/azure/README.md, "End-to-end canary"). The shell below only signs in
+# and writes the three credentials to 0600 files: the canary token (Key Vault
+# secret mtcottages-intake-canary-token in omlab-secrets), an ARM access token
+# for the runner identity, and the Teams webhook (the Key Vault secret named by
+# INTAKE_CANARY_PAGE_SECRET_NAME). No value reaches argv, the environment or
+# the log. A secret it cannot read is reported and left empty, so the binary
+# still fails on it and pages.
 canary:intake:
   extends: .intake-logicapp:azure
   stage: smoke
   needs:
-    - job: package:intake-scripts
+    - job: rust:intake-canary
       artifacts: true
   # The canary only reads the workflow; it must not queue behind a deploy.
   resource_group: intake-canary-mtcottages
+  variables:
+    INTAKE_CANARY_VAULT: omlab-secrets
+    INTAKE_CANARY_SECRET_NAME: mtcottages-intake-canary-token
   rules:
     - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "schedule" && $INTAKE_CANARY_ENABLED == "true"'
     - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && ($CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api") && $INTAKE_CANARY_ENABLED == "true"'
     - when: never
   timeout: 10m
   script:
-    - bash infra/azure/intake-canary.sh
+    - |
+      set +x
+      set -uo pipefail
+      for v in AZURE_CLIENT_SECRET AZURE_PASSWORD AZURE_CLIENT_CERTIFICATE_PASSWORD; do
+        if [ -n "${!v:-}" ]; then
+          echo "ERROR: CI/CD variable ${v} is set; credentials must come only from the runner-mounted secret directory" >&2
+          exit 1
+        fi
+      done
+      cert_dir="${AZURE_DEPLOY_CERT_DIR:-/var/run/azure-deploy}"
+      for f in client-id tenant-id sp.pem; do
+        [ -s "${cert_dir}/${f}" ] || { echo "ERROR: ${cert_dir}/${f} is missing or empty (run on the azure-deploy runner)" >&2; exit 1; }
+      done
+      umask 077
+      work="$(mktemp -d)"
+      export AZURE_CONFIG_DIR="${work}/az"
+      trap 'az logout >/dev/null 2>&1; rm -rf "${work}"' EXIT
+      az login --service-principal --username "$(tr -d '[:space:]' < "${cert_dir}/client-id")" \
+        --tenant "$(tr -d '[:space:]' < "${cert_dir}/tenant-id")" \
+        --certificate "${cert_dir}/sp.pem" --output none --only-show-errors \
+        || { echo "ERROR: az login with the certificate credential failed; no page is possible without an Azure session" >&2; exit 1; }
+      az account set --subscription "${AZURE_FUNCTION_SUBSCRIPTION_ID:?AZURE_FUNCTION_SUBSCRIPTION_ID is not set}" \
+        || { echo "ERROR: az account set failed" >&2; exit 1; }
+      page_name="${INTAKE_CANARY_PAGE_SECRET_NAME:-}"
+      if [[ "${page_name}" =~ ^[A-Za-z0-9-]+$ ]]; then
+        export INTAKE_CANARY_PAGE_URL_FILE="${work}/page-url"
+        az keyvault secret show --vault-name "${INTAKE_CANARY_VAULT}" --name "${page_name}" \
+          --query value --output tsv --only-show-errors > "${INTAKE_CANARY_PAGE_URL_FILE}" \
+          || echo "PAGE: cannot read ${page_name} from ${INTAKE_CANARY_VAULT}; grant Key Vault Secrets User on it" >&2
+      elif [ -n "${page_name}" ]; then
+        echo "PAGE: INTAKE_CANARY_PAGE_SECRET_NAME is not a Key Vault secret name" >&2
+      fi
+      export INTAKE_CANARY_TOKEN_FILE="${work}/canary-token"
+      az keyvault secret show --vault-name "${INTAKE_CANARY_VAULT}" --name "${INTAKE_CANARY_SECRET_NAME}" \
+        --query value --output tsv --only-show-errors > "${INTAKE_CANARY_TOKEN_FILE}" \
+        || echo "ERROR: reading ${INTAKE_CANARY_SECRET_NAME} from ${INTAKE_CANARY_VAULT} failed (does the identity hold Key Vault Secrets User on it?)" >&2
+      export AZURE_ARM_TOKEN_FILE="${work}/arm-token"
+      az account get-access-token --resource https://management.azure.com/ \
+        --query accessToken --output tsv --only-show-errors > "${AZURE_ARM_TOKEN_FILE}" \
+        || echo "ERROR: getting an ARM access token for the runner identity failed" >&2
+      ./dist/intake-canary
 
 # ---------------------------------------------------------------------------
 # Growth roadmap (WorldEnterpriseGroup/mtcottages#11)

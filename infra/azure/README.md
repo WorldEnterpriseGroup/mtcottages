@@ -207,9 +207,9 @@ Run it with "Run pipeline" on `gh-pages` and `INTAKE_LOSS_COUNT=true`; add `INTA
 
 The runner's certificate SP needs Log Analytics Reader on the workspace (or resource-context Reader on the Front Door profile) and Logic App Operator on the workflow (note_379524 on #12). Without a role, the job names the one it is missing and fails. Post only the aggregates on #12.
 
-### End-to-end canary (#16)
+### End-to-end canary (#16, #84)
 
-The scheduled `canary:intake` job (`infra/azure/intake-canary.sh`) sends one synthetic inquiry through the real path: Front Door, the proxy, the Logic App and Dynamics 365. It passes only when all three hold:
+The scheduled `canary:intake` job runs the Rust binary `crates/intake-canary` (built and tested by `rust:intake-canary`, which hands it over as an artifact because the azure-deploy runner takes no checkout; see `docs/adr/0001-intake-canary-in-rust.md`). It sends one synthetic inquiry through the real path: Front Door, the proxy, the Logic App and Dynamics 365. It passes only when all three hold:
 
 1. The proxy answers 200, meaning the Logic App created the lead. A 202 means the lead was queued instead, so the job fails.
 2. The Logic App run for that submission succeeded. The job finds the run by `clientTrackingId`, which the proxy sets to the `submissionId` for every inquiry, not only canaries.
@@ -238,9 +238,11 @@ Turning it on, in this order:
 3. **Logic App:** deploy the definition with `Route_Canary` (#13), before the first canary runs.
 4. **Schedule:** set the CI variable `INTAKE_CANARY_ENABLED=true` on a `gh-pages` pipeline schedule. Every 15 minutes, together with the Logic App `RunsFailed` alert evaluated over 15 minutes, meets the "breaking the Logic App fires an alert within 15 minutes" bar. Use "Run pipeline" on `gh-pages` with the same variable for a one-off check.
 
-**Paging (#84).** A failed canary also posts an Adaptive Card ("Stay inquiry intake is failing", the failed step and the pipeline link) to the Teams intake channel. The job reads the Teams Workflows webhook URL from `omlab-secrets` by the name in the CI variable `INTAKE_CANARY_PAGE_SECRET_NAME` (set it to the secret behind the Function's `TEAMS_INTAKE_WEBHOOK_URL` reference; unset, the job logs "PAGE: not configured"), so the runner SP needs Key Vault Secrets User on that secret too. It keeps the URL in a 0600 curl config file, never in argv or the log. If the secret cannot be read, the job says so and stays red; a paging problem never hides the canary failure.
+**Paging (#84).** A failed canary also posts an Adaptive Card ("Stay inquiry intake is failing", the failed step and the pipeline link) to the Teams intake channel. The job reads the Teams Workflows webhook URL from `omlab-secrets` by the name in the CI variable `INTAKE_CANARY_PAGE_SECRET_NAME` (set it to the secret behind the Function's `TEAMS_INTAKE_WEBHOOK_URL` reference; unset, the job logs "PAGE: not configured"), so the runner SP needs Key Vault Secrets User on that secret too. The job shell writes the URL, the canary token and an ARM access token for the runner identity to 0600 files and hands the binary only their paths (`INTAKE_CANARY_PAGE_URL_FILE`, `INTAKE_CANARY_TOKEN_FILE`, `AZURE_ARM_TOKEN_FILE`), so no value reaches argv, the environment or the log. If the secret cannot be read, the job says so and stays red; a paging problem never hides the canary failure.
 
 The canary skips Turnstile, so it cannot see a guest-only failure like #85. The real-browser `smoke:apply-proxy` Turnstile check and the stage-labelled 400s cover that path.
+
+**Drill.** To prove paging end to end, run the pipeline once with `INTAKE_CANARY_ENABLED=true` and `INTAKE_CANARY_URL` set to a route that does not exist (for example `https://stay.mtcottages.com/api/apply-drill`): the proxy answers 404, the job fails on step 1 and the card reaches the intake channel. No lead is created.
 
 When a canary fails, the job log names the step that failed and the `submissionId`. Look up that run in the Logic App run history by its client tracking id. If cleanup failed, delete the `Intake Canary` lead in Dynamics by hand.
 
