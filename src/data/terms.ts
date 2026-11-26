@@ -112,6 +112,16 @@ export function monthlyRateText(id: string, today: Date = new Date()): string | 
   return display("monthlyRate", rate, today);
 }
 
+/**
+ * The owner-confirmed monthly rate in dollars, or null for a published guide or
+ * a rate still to confirm. Only this number may be multiplied into an estimate
+ * (#78): a guide is not the home's own rate.
+ */
+export function confirmedMonthlyRate(id: string): number | null {
+  const rate = termsOf(id).monthlyRate;
+  return rate.status === "confirmed" ? Number(rate.value) : null;
+}
+
 /** The short version for a cottage card: rate, availability and minimum stay. */
 export function cardTerms(id: string, today: Date = new Date()): CardTerms {
   const terms = termsOf(id);

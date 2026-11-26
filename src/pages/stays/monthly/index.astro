@@ -7,9 +7,18 @@ import { pageTitle } from "../../../data/seo";
 import { faqSchema, type Crumb } from "../../../data/schema";
 import { policiesHref } from "../../../data/policies";
 import { monthlyFaqs, monthlyHref, stayLengths, townLinks } from "../../../data/monthlyStays";
+import { stayApplicationUrl } from "../../../data/site";
+import { pageSlug } from "../../../data/stay-link";
+import { defaultEstimateMonths, estimateHomes, estimateLengths, estimateTable, estimateText } from "../../../data/monthlyEstimate";
 
 // The monthly furnished stays hub (#64). Only confirmed terms are stated (src/data/monthlyStays.ts);
 // the home grid is the same filterable browser as /cottages.html, reading src/data/terms.json.
+// The estimator (#78) multiplies only owner-confirmed rates; see src/data/monthlyEstimate.ts.
+const homes = estimateHomes();
+const firstHome = homes[0];
+if (!firstHome) throw new Error("src/data/site.ts lists no cottages, so the estimator has no home to offer");
+// "<" is escaped so no sentence can close the JSON script element early.
+const estimates = JSON.stringify(estimateTable(homes)).replace(/</g, "\\u003c");
 const crumbs: Crumb[] = [
   { name: "Home", href: "/" },
   { name: "Monthly furnished stays", href: monthlyHref },
@@ -48,6 +57,30 @@ const crumbs: Crumb[] = [
     </div>
   </section>
 
+  <section class="section" id="estimate">
+    <div class="site-width">
+      <h2>Estimate a monthly stay</h2>
+      <p class="reading mt-2">Pick a home and a stay length. We estimate only from a monthly rate the owner has confirmed; for any other home we confirm the rate when you ask.</p>
+      <form class="ms-estimate mt-3" action={stayApplicationUrl} method="get" data-estimate data-cta="monthly-estimate">
+        <label for="estimate-home">Home
+          <select id="estimate-home" name="property" data-estimate-home>
+            {homes.map((home) => <option value={home.id}>{home.name}</option>)}
+          </select>
+        </label>
+        <label for="estimate-length">Stay length
+          <select id="estimate-length" name="duration" data-estimate-length>
+            {estimateLengths.map((length) => <option value={length.duration} data-months={length.months} selected={length.months === defaultEstimateMonths}>{length.label}</option>)}
+          </select>
+        </label>
+        <input type="hidden" name="src" value={pageSlug(monthlyHref)} />
+        <output class="ms-estimate__result" for="estimate-home estimate-length" aria-live="polite" data-estimate-result>{estimateText(firstHome, defaultEstimateMonths)}</output>
+        <button class="button" type="submit">Ask about this stay <span aria-hidden="true">↗</span></button>
+      </form>
+      <p class="ms-estimate__note mt-2">An estimate, not a quote. The security deposit and your exact dates are confirmed when you ask, and the lease you sign sets the price.</p>
+      <script type="application/json" data-estimate-table set:html={estimates}></script>
+    </div>
+  </section>
+
   <section class="section">
     <div class="site-width">
       <h2>Find a home for your month</h2>
@@ -75,10 +108,43 @@ const crumbs: Crumb[] = [
   </section>
 </SiteLayout>
 
+<script>
+  // Shows the build-time estimate for the chosen home and length (#78). Without
+  // JavaScript the form still opens the stay form with the home and length.
+  const form = document.querySelector<HTMLFormElement>("[data-estimate]");
+  const tableNode = document.querySelector("[data-estimate-table]");
+  const home = form?.querySelector<HTMLSelectElement>("[data-estimate-home]");
+  const length = form?.querySelector<HTMLSelectElement>("[data-estimate-length]");
+  const result = form?.querySelector<HTMLOutputElement>("[data-estimate-result]");
+  if (form && tableNode && home && length && result) {
+    let table: Record<string, Record<string, string>> = {};
+    try {
+      table = JSON.parse(tableNode.textContent ?? "{}") as Record<string, Record<string, string>>;
+    } catch (error) {
+      console.warn("Monthly estimate table could not be read; the form still opens the stay form", error);
+    }
+    const show = () => {
+      const months = length.selectedOptions[0]?.dataset.months ?? "";
+      const text = table[home.value]?.[months];
+      if (text) result.value = text;
+    };
+    home.addEventListener("change", show);
+    length.addEventListener("change", show);
+    show();
+  }
+</script>
+
 <style>
   .ms-lengths { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
   .ms-lengths li { display: grid; gap: .5rem; align-content: start; padding: 1.1rem; border: 1px solid var(--line); border-radius: .9rem; background: #fff; }
   .ms-lengths h3 { color: var(--forest); }
+  .ms-estimate { display: grid; gap: 1rem; max-width: 46rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: #fff; }
+  .ms-estimate label { display: grid; gap: .35rem; font-weight: 600; color: var(--forest); }
+  .ms-estimate select { min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: .5rem; font: inherit; background: #fff; }
+  .ms-estimate__result { display: block; font-size: 1.1rem; }
+  .ms-estimate .button { justify-self: start; }
+  .ms-estimate__note { max-width: 46rem; font-size: .95rem; }
+  @media (min-width: 760px) { .ms-estimate { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ms-estimate__result, .ms-estimate .button { grid-column: 1 / -1; } }
   .ms-towns { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .5rem 0 0; padding: 0; list-style: none; }
   [data-monthly-faq] details { padding: .8rem 0; border-bottom: 1px solid var(--line); }
   [data-monthly-faq] summary { color: var(--forest); font-weight: 600; cursor: pointer; }
