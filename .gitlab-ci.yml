@@ -682,7 +682,13 @@ rust:intake-canary:
     - cargo test --locked
     - cargo build --locked --release --bin intake-canary
     - mkdir -p dist && cp target/release/intake-canary dist/intake-canary
-    - env -i ./dist/intake-canary 2>&1 | grep -q 'AZURE_FUNCTION_SUBSCRIPTION_ID is not set'
+    # Smoke the static binary: with no configuration it must refuse, exit
+    # non-zero and name the first missing setting.
+    - |
+      if env -i ./dist/intake-canary > smoke.log 2>&1; then
+        echo "ERROR: intake-canary passed with no configuration" >&2; exit 1
+      fi
+      grep -q 'AZURE_FUNCTION_SUBSCRIPTION_ID is not set' smoke.log || { cat smoke.log >&2; exit 1; }
   artifacts:
     paths:
       - dist/intake-canary
