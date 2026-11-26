@@ -676,7 +676,6 @@ rust:intake-canary:
     - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(schedule|web|api)$/ && $INTAKE_CANARY_ENABLED == "true"'
     - when: never
   script:
-    - apk add --no-cache musl-dev gcc
     - rustup component add rustfmt clippy
     - cargo fmt --all --check
     - cargo clippy --locked --all-targets -- -D warnings
