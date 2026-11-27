@@ -67,17 +67,22 @@ async function openForm(page, answers, { query = "" } = {}) {
   return posted;
 }
 
-async function fillInquiry(page) {
+// The short first step (#77) is a complete inquiry. `details: true` also opens
+// the optional disclosure and fills some of it, the way a guest who shares more would.
+async function fillInquiry(page, { details = false } = {}) {
   await page.fill('[name="firstName"]', "Test");
   await page.fill('[name="lastName"]', "Stub");
   await page.fill('[name="email"]', "stub@example.invalid");
   await page.fill('[name="phone"]', "304 555 0100");
+  await page.selectOption('[name="preferredLocation"]', "Open to options");
   await page.fill('[name="moveInDate"]', "2027-01-15");
   await page.selectOption('[name="duration"]', "Flexible / not sure");
-  await page.fill('[name="occupants"]', "1");
-  await page.selectOption('[name="preferredLocation"]', "Open to options");
-  await page.selectOption('[name="stayType"]', "Something else");
-  await page.fill('[name="message"]', "Stubbed browser test; never sent anywhere.");
+  if (details) {
+    await page.click("[data-form-more] > summary");
+    await page.fill('[name="occupants"]', "1");
+    await page.selectOption('[name="stayType"]', "Something else");
+    await page.fill('[name="message"]', "Stubbed browser test; never sent anywhere.");
+  }
   await page.check('[name="termsAccepted"]');
 }
 

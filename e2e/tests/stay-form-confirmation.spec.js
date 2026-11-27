@@ -14,7 +14,7 @@ const refused = { status: 400, body: { success: false, message: "Please provide 
 
 test("a sent inquiry turns the panel into a confirmation with the guest's details and next steps", async ({ page }) => {
   const posted = await openForm(page, [accepted], { query: "?property=frederick" });
-  await fillInquiry(page);
+  await fillInquiry(page, { details: true });
   await page.click('[type="submit"]');
 
   const confirmation = page.locator("[data-confirmation]");
@@ -45,6 +45,39 @@ test("a sent inquiry turns the panel into a confirmation with the guest's detail
   expect(axe.violations).toEqual([]);
 });
 
+// #77: the short first step alone is a complete inquiry; the details stay folded away.
+const SHORT_STEP = ["firstName", "lastName", "email", "phone", "preferredLocation", "moveInDate", "duration", "termsAccepted"];
+
+test("the short first step is all a guest must fill, and the optional details stay folded away", async ({ page }) => {
+  const posted = await openForm(page, [accepted]);
+  const form = page.locator("[data-application-form]");
+  const required = await form.locator("[required]").evaluateAll((fields) => fields.map((field) => field.name));
+  expect(required.sort()).toEqual([...SHORT_STEP].sort());
+
+  const more = form.locator("[data-form-more]");
+  await expect(more).not.toHaveAttribute("open", "");
+  for (const name of ["occupants", "stayType", "message", "pets", "employment", "monthlyBudget", "furnishedNeeds", "homeSize"]) {
+    await expect(more.locator(`[name="${name}"]`), name).toBeHidden();
+  }
+  // Keyboard: the disclosure is reachable and opens with Enter.
+  await more.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(more).toHaveAttribute("open", "");
+  await expect(more.locator('[name="occupants"]')).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(more.locator('[name="occupants"]')).toBeHidden();
+
+  const axe = await new AxeBuilder({ page }).include("[data-application-form]").withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations).toEqual([]);
+
+  await fillInquiry(page);
+  await page.click('[type="submit"]');
+  await expect(page.locator("[data-confirmation]")).toBeVisible();
+  const summary = page.locator("[data-confirmation-summary] dt");
+  await expect(summary).toHaveText(["Reply to", "Community", "Move-in", "Length of stay"]);
+  expect(posted).toHaveLength(1);
+});
+
 test("send another inquiry brings the form back, ready to send with a new submission id", async ({ page }) => {
   const posted = await openForm(page, [accepted, accepted]);
   await fillInquiry(page);
@@ -55,7 +88,7 @@ test("send another inquiry brings the form back, ready to send with a new submis
   await page.click("[data-confirmation-again]");
   await expect(page.locator("[data-confirmation]")).toBeHidden();
   await expect(page.locator("[data-application-form]")).toBeVisible();
-  await expect(page.locator('[name="message"]')).toBeFocused();
+  await expect(page.locator('[name="firstName"]')).toBeFocused();
   await expect(page.locator('[type="submit"]')).toBeEnabled();
   await expect(page.locator("[data-form-status]")).toHaveText("");
 

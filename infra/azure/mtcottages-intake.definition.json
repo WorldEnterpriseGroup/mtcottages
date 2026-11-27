@@ -51,7 +51,7 @@
             "propertyId": {"type": "string"},
             "submissionId": {"type": "string"}
           },
-          "required": ["firstName", "lastName", "email", "phone", "stayType", "preferredLocation", "moveInDate", "duration", "occupants", "message", "termsAccepted"]
+          "required": ["firstName", "lastName", "email", "phone", "preferredLocation", "moveInDate", "duration", "termsAccepted"]
         }
       }
     }
@@ -314,7 +314,7 @@
                   "new_goals": "@triggerBody()?['message']",
                   "_ownerid_type": "teams",
                   "_ownerid_value": "@{first(body('Find_MtCottages_Owner_Team')?['value'])?['teamid']}",
-                  "subject": "@{concat('Mt Cottages — ', triggerBody()?['stayType'], ' — ', triggerBody()?['preferredLocation'], ' — ', triggerBody()?['firstName'], ' ', triggerBody()?['lastName'])}",
+                  "subject": "@{concat('Mt Cottages — ', if(empty(triggerBody()?['stayType']), 'Stay inquiry', triggerBody()?['stayType']), ' — ', triggerBody()?['preferredLocation'], ' — ', triggerBody()?['firstName'], ' ', triggerBody()?['lastName'])}",
                   "telephone1": "@triggerBody()?['phone']"
                 }
               }
