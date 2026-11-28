@@ -1,8 +1,10 @@
 # mtcottages — gh-pages mirror to GitHub
 #
 # gh-pages is the published branch: GitHub Pages (via GitHub Actions,
-# .github/workflows/ci-cd.yml) serves it directly. This pipeline's only
-# job is to push gh-pages to the GitHub mirror so that workflow can run.
+# .github/workflows/ci-cd.yml) serves it directly. That workflow only builds
+# and deploys (#97): every check lives here. site-check gates merge requests;
+# on gh-pages, verify:site-live waits for the deploy and e2e:site-live runs the
+# live Playwright suite in-cluster (launch-sequence regression-e2e).
 #
 # The full launch-sequence pipeline (lint/preflight + GitLab Pages deploy)
 # lives on the demo branch instead — gh-pages only needs the mirror job,
@@ -33,6 +35,10 @@ include:
   - project: 'DroidOpsInc/launch-sequence'
     ref: 9668a18a9ec16f8238fafe14153d510cc9ef5b76
     file: '/jobs/deploy-azure-function.yml'
+  # Post-publish Playwright as a Kubernetes Job (fleet E2E standard, #97).
+  - project: 'DroidOpsInc/launch-sequence'
+    ref: 91ea2ee789a41cc539f5dd04568992d6094ddb3b
+    file: '/jobs/regression-e2e.yml'
 
 variables:
   GITHUB_REPO: "WorldEnterpriseGroup/mtcottages"
@@ -62,6 +68,7 @@ stages:
   - package
   - deploy
   - smoke
+  - e2e
   - report
 
 mirror:
@@ -70,9 +77,9 @@ mirror:
 validate:
   extends: .preflight:lint
 
-# Merge requests also get the full site check that GitHub Actions runs after a
-# push to gh-pages (static-checks + e2e-local), so a change is proven green
-# before it reaches the published branch. Builds run in CI, never locally. The
+# Every merge request gets the full site check, so a change is proven green
+# before it reaches the published branch. GitHub Actions no longer runs any
+# check (#97): this job is the only pre-publish gate. Builds run in CI, never locally. The
 # image tag matches @playwright/test in e2e/package.json, so its browsers fit.
 site-check:
   stage: preflight
@@ -168,6 +175,27 @@ verify:site-live:
   timeout: 100 minutes
   script:
     - python3 -I scripts/check-live-build.py --expect "$CI_COMMIT_SHA" --deploy-ref gh-pages --timeout 5100 --interval 60
+
+# Live browser suite after each gh-pages publish (#97; it ran on GitHub Actions
+# before). verify:site-live proves mtcottages.com serves this commit, then the
+# launch-sequence template dispatches a Playwright Job in the ci namespace that
+# runs the marketing suite and the Lighthouse gate against the live site, and
+# the safe application-edge checks against stay.mtcottages.com (never a valid
+# application). Read-only: it only GETs public pages and posts the rejected
+# honeypot probe.
+e2e:site-live:
+  extends: .e2e:playwright
+  needs:
+    - job: verify:site-live
+      artifacts: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_PIPELINE_SOURCE =~ /^(push|web)$/'
+  variables:
+    # Matches @playwright/test in e2e/package.json, so its browsers fit.
+    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.62.1-noble"
+    E2E_TIMEOUT: "2400"
+    E2E_COMMANDS: |
+      cd e2e && npm ci --no-audit --no-fund && BASE_URL=https://mtcottages.com npm test && BASE_URL=https://mtcottages.com npm run perf && BASE_URL=https://stay.mtcottages.com npx playwright test tests/live.spec.js
 
 # ---------------------------------------------------------------------------
 # Stay application host (infra/azure/apply-proxy)
@@ -271,8 +299,8 @@ deploy:apply-proxy:
 # The safe application-edge suite against the live host. It waits for
 # /api/health to report this commit, loads the form and posts one honeypot
 # probe that the proxy rejects with HTTP 400. It never submits a valid
-# application. The marketing microsite checks in the same file stay with the
-# GitHub Pages workflow.
+# application. The marketing microsite checks in the same file run in
+# e2e:site-live.
 smoke:apply-proxy:
   extends: .apply-proxy:deploy-rules
   stage: smoke
