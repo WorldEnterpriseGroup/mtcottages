@@ -1,7 +1,17 @@
-name: CI / GitHub Pages CD
+name: GitHub Pages publish
 
+# Publish only (WorldEnterpriseGroup/mtcottages#97, DroidOpsInc/launch-sequence#389):
+# GitHub Actions builds the Astro site and deploys it to Pages, nothing else.
+# Every check runs in GitLab CI (.gitlab-ci.yml): site-check gates each merge
+# request (type-check, build, dist/claims/address guards, form parity, proxy
+# unit tests, Playwright E2E, Lighthouse), and on gh-pages verify:site-live
+# waits for this deploy before e2e:site-live runs the live Playwright suite
+# in-cluster.
+#
+# gh-pages is the published branch: it carries every merged change, while the
+# mirror's default branch (main) trails it, so publishing from main would roll
+# the live site back.
 on:
-  pull_request:
   push:
     branches:
       - gh-pages
@@ -10,150 +20,16 @@ on:
 permissions:
   contents: read
 
-# Pull requests cancel their superseded runs. gh-pages pushes never do: a run
-# takes ~25 minutes, and on 2026-11-15 merges every 10 to 20 minutes cancelled
-# each deploy before it published, so !26 and !32 never went live (#19). Pushes
-# now queue: the running deploy finishes, and the newest waiting push (which
-# contains every earlier one) deploys next.
+# Pushes queue, never cancel: on 2026-11-15 merges every 10 to 20 minutes
+# cancelled each deploy before it published (#19). The running deploy finishes
+# and the newest waiting push, which contains every earlier one, deploys next.
 concurrency:
-  group: mtcottages-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: mtcottages-pages
+  cancel-in-progress: false
 
 jobs:
-  static-checks:
-    name: Static checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-        # Full history: each sitemap lastmod is its page's last content commit (#82).
-        with:
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.x"
-
-      - name: Set up Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-
-      - name: Install Astro toolchain
-        run: npm ci
-
-      - name: Type-check and build Astro site
-        run: npm run check && npm run build
-
-      - name: Validate source files and public boundaries
-        run: |
-          git diff --check
-          for json_file in infra/azure/*.json; do jq empty "$json_file"; done
-          python3 -m py_compile scripts/check-form-parity.py infra/azure/apply-proxy/function_app.py
-          # Shared with the GitLab merge-request pipeline (.gitlab-ci.yml).
-          node scripts/check-dist.mjs dist
-          # Proximity claims cite dated measurements; wrong claims stay out (#26).
-          node scripts/check-claims.mjs dist
-          # On-page SEO: titles, descriptions, one H1, alt text, no duplicates (#69).
-          node scripts/seo-audit.mjs dist
-          # No broken or redirect links, no orphan pages, descriptive anchors, matching breadcrumbs (#35).
-          node scripts/check-links.mjs dist
-          # Guide images outside the portfolio need a licence row (#47).
-          node scripts/check-photo-licences.mjs
-          # Unit tests for the distances schema and the banned-claim patterns (#25).
-          node --test scripts/tests/*.test.mjs
-          # Unit tests for the live-build gate (#19).
-          python3 -m unittest discover -s scripts/tests -p 'test_*.py'
-
-      - name: Run proxy unit tests
-        run: |
-          if [ -d infra/azure/apply-proxy/tests ]; then
-            python3 -m pip install --disable-pip-version-check --no-input --quiet "pytest>=8,<9"
-            python3 -m pytest -q infra/azure/apply-proxy/tests
-          else
-            echo "No proxy tests found; skipping."
-          fi
-
-      - name: Guard against committed street addresses
-        run: |
-          # Broader backstop for the *.html-only check above: scan every
-          # tracked file for the banned addresses and the general
-          # house-number+street pattern, so a leak into _data/*.json,
-          # scripts/, or any other file fails the build too. Docs/tests
-          # that describe or assert the rule (and legitimately name the
-          # banned strings) are excluded. Frederick is not in the list: the
-          # owner approved publishing 125 Frederick St (Oct 2026). The owner
-          # also approved exactly three more home addresses (200 Henrietta,
-          # 2712 Broad, 3113 Broad); every other house number stays banned.
-          bash scripts/check-addresses.sh
-
-      - name: Check application form parity
-        run: |
-          python3 -m py_compile scripts/check-form-parity.py
-          python3 scripts/check-form-parity.py
-
-  e2e-local:
-    name: Local browser E2E
-    needs: static-checks
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-        # Full history: each sitemap lastmod is its page's last content commit (#82).
-        with:
-          fetch-depth: 0
-
-      - name: Set up Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
-
-      - name: Install browser test dependencies
-        working-directory: e2e
-        run: npm ci
-
-      - name: Install Chromium
-        working-directory: e2e
-        run: npx playwright install --with-deps chromium
-
-      - name: Build Astro site
-        working-directory: .
-        run: npm ci && npm run check && npm run build
-
-      - name: Start the local Astro site
-        run: |
-          nohup python3 -m http.server 4173 --directory dist --bind 127.0.0.1 >/tmp/mtcottages-http.log 2>&1 &
-          for attempt in $(seq 1 20); do
-            if curl --fail --silent http://127.0.0.1:4173/index.html >/dev/null; then
-              exit 0
-            fi
-            sleep 1
-          done
-          cat /tmp/mtcottages-http.log
-          exit 1
-
-      - name: Run local browser tests
-        working-directory: e2e
-        env:
-          BASE_URL: http://127.0.0.1:4173
-        run: npm test
-
-      - name: Upload local Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mtcottages-local-playwright-report
-          path: e2e/playwright-report
-          if-no-files-found: ignore
-
   publish-pages:
     name: Publish Astro site to GitHub Pages
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gh-pages'
-    needs: e2e-local
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -175,11 +51,11 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - name: Build the verified Astro artifact
+      - name: Build the Astro site
         env:
           # Public Search Console HTML-tag token (repository variable; empty until the owner sets it).
           PUBLIC_GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
-        run: npm ci && npm run check && npm run build
+        run: npm ci && npm run build
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -192,58 +68,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
-
-  live-smoke:
-    name: Live smoke after gh-pages publish
-    if: github.event_name == 'push' && github.ref == 'refs/heads/gh-pages'
-    needs: publish-pages
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v6
-
-      - name: Set up Node
-        uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: e2e/package-lock.json
-
-      # Pages' CDN can serve the previous build for a few minutes after deploy;
-      # testing before this run's build is live tests the wrong site.
-      - name: Wait until mtcottages.com serves this commit
-        run: python3 -I -u scripts/check-live-build.py --expect "$GITHUB_SHA" --timeout 900
-
-      - name: Install browser test dependencies
-        working-directory: e2e
-        run: npm ci
-
-      - name: Install Chromium
-        working-directory: e2e
-        run: npx playwright install --with-deps chromium
-
-      - name: Verify the published marketing site
-        working-directory: e2e
-        env:
-          BASE_URL: https://mtcottages.com
-        run: npm test
-
-      - name: Lighthouse gate on every home microsite (overview, tour and location)
-        working-directory: e2e
-        env:
-          BASE_URL: https://mtcottages.com
-        run: npm run perf
-
-      - name: Verify the published stay application edge
-        working-directory: e2e
-        env:
-          BASE_URL: https://stay.mtcottages.com
-        run: npx playwright test tests/live.spec.js
-
-      - name: Upload live Playwright report
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: mtcottages-live-playwright-report
-          path: e2e/playwright-report
-          if-no-files-found: ignore
