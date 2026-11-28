@@ -32,4 +32,4 @@ Before publishing, run `git diff --check`, validate the Azure JSON with `jq empt
 
 ## Deployment
 
-Push the verified commit to `gh-pages`; GitHub Actions builds the static artifact, runs local Chromium checks, deploys GitHub Pages, and then runs the existing safe application-edge smoke suite. Never submit a valid application in tests. Do not enable Stripe or add sensitive identity/payment fields.
+Merge the verified change to `gh-pages`; GitHub Actions only builds the static artifact and deploys GitHub Pages (#97). Every check runs in GitLab CI: `site-check` on the merge request, then `verify:site-live` and the in-cluster `e2e:site-live` suite (marketing pages, Lighthouse, safe application-edge checks) after publish. Never submit a valid application in tests. Do not enable Stripe or add sensitive identity/payment fields.
