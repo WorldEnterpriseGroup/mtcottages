@@ -72,7 +72,7 @@ const bedLabel = `${home.bedrooms} ${home.bedrooms === 1 ? "bedroom" : "bedrooms
         <div class="room-grid stagger">
           {home.rooms.map((room) => (
             <article class="room-card reveal">
-              <a href={`${homeHref(home, "tour")}#${room.slug}`} aria-label={`See ${room.name} photos`}>
+              <a href={`${homeHref(home, "tour")}#${room.slug}`}>
                 <figure>
                   {room.photos[0]
                     ? <ResponsivePhoto src={room.photos[0].src} alt={room.photos[0].alt} focal={room.photos[0].focal} sizes="(max-width: 900px) 100vw, 30vw" />
