@@ -268,9 +268,19 @@ e2e:site-live:
   variables:
     # Matches @playwright/test in e2e/package.json, so its browsers fit.
     E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.62.1-noble"
-    E2E_TIMEOUT: "2400"
+    # One Pod runs the whole suite, the Lighthouse gate and the stay edge smoke. The
+    # template's default Pod is 1 CPU and Playwright's default workers count the node's
+    # CPUs, so the first run (pipeline 197696) was killed at 2400 s with no test failing.
+    # Size the Pod for the same four workers site-check pins (!36);
+    # scripts/tests/e2e-site-live-budget.test.mjs keeps these in step.
+    E2E_CPU_REQ: "2"
+    E2E_CPU_LIM: "4"
+    E2E_MEM_REQ: "4Gi"
+    E2E_MEM_LIM: "8Gi"
+    # Fits the template's 110 min job timeout with its 900 s image pull budget.
+    E2E_TIMEOUT: "4200"
     E2E_COMMANDS: |
-      cd e2e && npm ci --no-audit --no-fund && BASE_URL=https://mtcottages.com npm test && BASE_URL=https://mtcottages.com npm run perf && BASE_URL=https://stay.mtcottages.com npx playwright test tests/live.spec.js
+      cd e2e && npm ci --no-audit --no-fund && BASE_URL=https://mtcottages.com npm test -- --workers=4 && BASE_URL=https://mtcottages.com npm run perf && BASE_URL=https://stay.mtcottages.com npx playwright test tests/live.spec.js
 
 # ---------------------------------------------------------------------------
 # Stay application host (infra/azure/apply-proxy)
