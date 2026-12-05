@@ -1,0 +1,15 @@
+# Rust workspace for Mt Cottages tooling (docs/adr/0001-intake-canary-in-rust.md).
+# New tooling in this repo is written in Rust (CEO p0 rule, hypervoid/admiral#136).
+[workspace]
+members = ["crates/intake-canary"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

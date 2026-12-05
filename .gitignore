@@ -10,6 +10,10 @@ sharepoint-download-staging/
 # Python cache
 __pycache__/
 
+# Rust build output (crates/, docs/adr/0001-intake-canary-in-rust.md) and the CI cargo cache.
+/target/
+/.cargo-home/
+
 # Written by the package:apply-proxy CI job; never committed.
 infra/azure/apply-proxy/BUILD_COMMIT
 apply-proxy.zip
