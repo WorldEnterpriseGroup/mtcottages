@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Validates the built Astro site in dist/ before it is published.
-// Shared by GitHub Actions (.github/workflows/ci-cd.yml) and the GitLab
-// merge-request pipeline (.gitlab-ci.yml), so both gate on the same rules.
+// Run by the GitLab
+// merge-request pipeline (.gitlab-ci.yml, site-check).
 // Usage: node scripts/check-dist.mjs [distDir]
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";

@@ -30,6 +30,6 @@ python3 scripts/check-form-parity.py
 BASE_URL=http://127.0.0.1:4174 npm --prefix e2e test
 ```
 
-Before release, run `git diff --check`, `jq empty infra/azure/*.json`, scan generated HTML for private addresses and legacy runtime markers, verify CNAME/`.nojekyll`, and publish only from `gh-pages` after the browser suite passes. GitHub Actions builds and deploys the verified static artifact, then runs the safe application-edge smoke suite.
+Before release, run `git diff --check`, `jq empty infra/azure/*.json`, scan generated HTML for private addresses and legacy runtime markers, verify CNAME/`.nojekyll`, and publish only from `gh-pages` after the browser suite passes. GitHub Actions only builds and deploys the static artifact; GitLab CI runs every check, before merge and against the live site after publish (#97).
 
 AI-generated 3D or inspirational concept images of rooms (top-down and 45-degree cutaways, requested from Wardah) are permitted, but every one must carry a visible "AI-generated concept" label and AI-generated alt text, and must never be presented as a photo.

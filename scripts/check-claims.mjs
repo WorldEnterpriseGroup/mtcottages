@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Fails when a proximity claim has no measured, dated source, or when a claim
 // the fact-check found wrong comes back (WorldEnterpriseGroup/mtcottages#26).
-// Shared by GitHub Actions (.github/workflows/ci-cd.yml) and the GitLab
-// merge-request pipeline (.gitlab-ci.yml).
+// Run by the GitLab
+// merge-request pipeline (.gitlab-ci.yml, site-check).
 //
 //   _data/distances.json  measured drive times (origin, destination, minutes,
 //                         miles, method, source, date)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fails when a tracked file publishes a street address that is not approved.
-# Shared by GitHub Actions (.github/workflows/ci-cd.yml) and the GitLab
-# merge-request pipeline (.gitlab-ci.yml).
+# Run by the GitLab
+# merge-request pipeline (.gitlab-ci.yml, site-check).
 #
 # The owner approved exactly four home addresses (Oct 2026): 125 Frederick St
 # (Frederick is not in the street list below), 200 Henrietta, 2712 Broad and
