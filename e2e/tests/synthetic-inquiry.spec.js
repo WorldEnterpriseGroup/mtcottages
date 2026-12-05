@@ -87,7 +87,8 @@ test("a guest's real-form inquiry is accepted and the owner is told", async ({ p
   await expect(page.locator('[name="cf-turnstile-response"]')).not.toHaveValue("", { timeout: 60_000 });
 
   const filled = await fillLikeAGuest(page);
-  for (const required of ["firstName", "lastName", "email", "phone", "moveInDate", "duration", "occupants", "preferredLocation", "stayType", "message", "termsAccepted"]) {
+  // Only the visible short first step (#77) is filled: the optional details stay folded away.
+  for (const required of ["firstName", "lastName", "email", "phone", "moveInDate", "duration", "preferredLocation", "termsAccepted"]) {
     expect(filled, `the form no longer shows ${required}`).toContain(required);
   }
   await page.locator('form[data-application-form] [type="submit"]').click();

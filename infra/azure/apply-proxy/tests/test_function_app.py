@@ -225,6 +225,19 @@ def test_submission_validation_enforces_choices_dates_and_occupants():
     assert function_app._validate_submission(payload) == "One or more fields are too long"
 
 
+def test_the_short_first_step_alone_is_a_complete_inquiry():
+    """#77: the optional details may be left blank, and are still checked when given."""
+    short = {field: value for field, value in _valid_payload().items() if field in function_app.REQUIRED_FIELDS}
+    assert function_app._validate_submission(short) is None
+    for optional in ("occupants", "stayType", "message", "homeSize", "pets"):
+        assert function_app._validate_submission({**short, optional: ""}) is None, optional
+    assert function_app._validate_submission({**short, "occupants": "0"}) == "Please provide a valid occupant count"
+    assert function_app._validate_submission({**short, "stayType": "custom"}) == "Please choose a valid option"
+    for required in function_app.REQUIRED_FIELDS:
+        incomplete = {**short, required: ""}
+        assert function_app._validate_submission(incomplete) == "Please complete the required fields", required
+
+
 FORM_HTML = (FUNCTION_PATH.parent / "index.html").read_text(encoding="utf-8")
 
 

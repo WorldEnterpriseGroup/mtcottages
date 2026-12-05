@@ -113,6 +113,15 @@ def function_choice_fields(path: Path) -> dict:
     raise ValueError("CHOICE_FIELDS not found")
 
 
+def function_required_fields(path: Path) -> set:
+    """Read REQUIRED_FIELDS from function_app.py, so the server never demands a field the form leaves optional."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    for statement in tree.body:
+        if isinstance(statement, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "REQUIRED_FIELDS" for target in statement.targets):
+            return set(ast.literal_eval(statement.value))
+    raise ValueError("REQUIRED_FIELDS not found")
+
+
 def extract(path: Path) -> ApplicationFormExtractor:
     parser = ApplicationFormExtractor()
     parser.feed(path.read_text(encoding="utf-8"))
@@ -156,6 +165,14 @@ def main() -> int:
     form_required = {field["name"] for field in form.fields if field["required"]}
     if form_required != set(schema.get("required", [])):
         errors.append(f"required fields differ: form={sorted(form_required)} schema={sorted(schema.get('required', []))}")
+    # A field the server requires but the form leaves optional turns a guest's inquiry into a 400 (#85, #77).
+    try:
+        server_required = function_required_fields(FUNCTION_APP)
+    except (OSError, SyntaxError, ValueError) as error:
+        errors.append(f"could not read REQUIRED_FIELDS from {FUNCTION_APP}: {error}")
+        server_required = form_required
+    if server_required != form_required:
+        errors.append(f"required fields differ: form={sorted(form_required)} function_app.py={sorted(server_required)}")
     if form.select_options != EXPECTED_SELECTS:
         errors.append(f"select options differ from the canonical stay contract: {form.select_options}")
 

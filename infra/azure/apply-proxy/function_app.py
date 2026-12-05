@@ -140,9 +140,11 @@ CHOICE_FIELDS = {
     }),
     "pets": frozenset({"No pets", "Yes — I’ll share details below", "Prefer to discuss"}),
 }
+# The short first step (#77): who, how to reach them, where and when. Everything
+# else on the form is optional and checked only when the guest fills it in.
 REQUIRED_FIELDS = (
-    "firstName", "lastName", "email", "phone", "stayType", "preferredLocation", "moveInDate",
-    "duration", "occupants", "message", "termsAccepted",
+    "firstName", "lastName", "email", "phone", "preferredLocation", "moveInDate",
+    "duration", "termsAccepted",
 )
 VALID_BOOLEAN_VALUES = frozenset({"yes", "true", "on"})
 
@@ -584,8 +586,8 @@ def _validate_submission(payload):
     if not MIN_MOVE_IN_DATE <= parsed_move_in_date <= MAX_MOVE_IN_DATE:
         return "Please provide a valid move-in date"
 
-    occupants = payload.get("occupants", "")
-    if not re.fullmatch(r"\d{1,2}", occupants) or not 1 <= int(occupants) <= 20:
+    occupants = _text_value(payload, "occupants")
+    if occupants and (not re.fullmatch(r"\d{1,2}", occupants) or not 1 <= int(occupants) <= 20):
         return "Please provide a valid occupant count"
     submission_id = _text_value(payload, "submissionId")
     if submission_id and not SUBMISSION_ID_PATTERN.fullmatch(submission_id.lower()):
