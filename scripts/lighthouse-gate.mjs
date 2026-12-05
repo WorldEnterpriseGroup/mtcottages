@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { describeLoadFailure } from "./lib/lighthouse-load.mjs";
 
 const require = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), "../e2e/package.json"));
 const lighthouse = (await import(require.resolve("lighthouse"))).default;
@@ -78,7 +79,9 @@ if (!process.env.CHROME_PATH) {
 
 const pages = await micrositePages();
 console.log(`Lighthouse gate: ${pages.length} pages, minimums ${JSON.stringify(thresholds)}`);
-const chrome = await chromeLauncher.launch({ chromeFlags: ["--headless=new", "--no-sandbox", "--disable-gpu"] });
+// --disable-dev-shm-usage: a CI Pod's small /dev/shm crashes Chrome's renderer (#97),
+// the same flag launch-sequence's own Lighthouse job passes.
+const chrome = await chromeLauncher.launch({ chromeFlags: ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
 const failures = [];
 const report = [];
 try {
@@ -88,7 +91,7 @@ try {
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const result = await lighthouse(url, { port: chrome.port, output: "json", logLevel: "error", onlyCategories: Object.keys(thresholds) });
       if (!result?.lhr) throw new Error(`Lighthouse returned no result for ${url}`);
-      if (result.lhr.runtimeError) throw new Error(`Lighthouse could not load ${url}: ${result.lhr.runtimeError.message}`);
+      if (result.lhr.runtimeError) throw new Error(describeLoadFailure(url, result));
       const scores = Object.fromEntries(Object.entries(result.lhr.categories).map(([id, category]) => [id, category.score]));
       const lcp = result.lhr.audits["largest-contentful-paint"]?.displayValue ?? "n/a";
       const cls = result.lhr.audits["cumulative-layout-shift"]?.displayValue ?? "n/a";
