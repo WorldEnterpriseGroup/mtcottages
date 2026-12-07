@@ -84,7 +84,7 @@ validate:
 # image tag matches @playwright/test in e2e/package.json, so its browsers fit.
 site-check:
   stage: preflight
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.1-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   # A cold build re-encodes ~370 photos and can take most of an hour on its own;
@@ -194,7 +194,7 @@ e2e:site-live:
   variables:
     # Matches @playwright/test in e2e/package.json, so its browsers fit.
     # renovate: datasource=docker depName=harbor.focuscell.org/mcr-proxy/playwright
-    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.1-noble"
+    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
     E2E_TIMEOUT: "2400"
     E2E_COMMANDS: |
       cd e2e && npm ci --no-audit --no-fund && BASE_URL=https://mtcottages.com npm test && BASE_URL=https://mtcottages.com npm run perf && BASE_URL=https://stay.mtcottages.com npx playwright test tests/live.spec.js
@@ -307,7 +307,7 @@ smoke:apply-proxy:
   extends: .apply-proxy:deploy-rules
   stage: smoke
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.1-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
   needs:
     - job: deploy:apply-proxy
       artifacts: false
