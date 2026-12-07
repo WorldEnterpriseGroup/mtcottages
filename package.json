@@ -15,7 +15,7 @@
     "test:e2e": "npm --prefix e2e test"
   },
   "dependencies": {
-    "astro": "7.4.13",
+    "astro": "7.4.14",
     "three": "^0.187.0"
   },
   "devDependencies": {

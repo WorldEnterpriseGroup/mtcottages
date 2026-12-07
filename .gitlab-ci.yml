@@ -28,17 +28,17 @@
 # "# tag" comment names it, and Renovate (renovate.json) bumps both together.
 include:
   - project: 'DroidOpsInc/launch-sequence'
-    ref: 98c54d86b1bdd58cdbfe18bee1e4e57c6c1c0fd6 # tag v0.9.2
+    ref: 3c25a313563ef6a944d547feb76825719b6894c1 # tag v0.9.3
     file: '/jobs/github-mirror.yml'
   - project: 'DroidOpsInc/launch-sequence'
-    ref: 98c54d86b1bdd58cdbfe18bee1e4e57c6c1c0fd6 # tag v0.9.2
+    ref: 3c25a313563ef6a944d547feb76825719b6894c1 # tag v0.9.3
     file: '/jobs/preflight.yml'
   - project: 'DroidOpsInc/launch-sequence'
-    ref: 98c54d86b1bdd58cdbfe18bee1e4e57c6c1c0fd6 # tag v0.9.2
+    ref: 3c25a313563ef6a944d547feb76825719b6894c1 # tag v0.9.3
     file: '/jobs/deploy-azure-function.yml'
   # Post-publish Playwright as a Kubernetes Job (fleet E2E standard, #97).
   - project: 'DroidOpsInc/launch-sequence'
-    ref: 98c54d86b1bdd58cdbfe18bee1e4e57c6c1c0fd6 # tag v0.9.2
+    ref: 3c25a313563ef6a944d547feb76825719b6894c1 # tag v0.9.3
     file: '/jobs/regression-e2e.yml'
 
 variables:
@@ -46,7 +46,7 @@ variables:
   # launch-sequence's mirror job fails closed without a GITHUB_TOKEN. This project defines
   # none (the previous template skipped silently), so keep "push nothing" explicit.
   GITHUB_MIRROR_EXTERNAL: "true"
-  PREFLIGHT_IMAGE: "harbor.focuscell.org/dockerhub-proxy/alpine/k8s:1.37.2"
+  PREFLIGHT_IMAGE: "harbor.focuscell.org/dockerhub-proxy/alpine/k8s:1.37.3"
   # git: verify:site-live runs on this image and asks git about ancestry.
   PREFLIGHT_REQUIRED_TOOLS: "jq python3 git"
   # The "Before publishing" checks from CLAUDE.md that need no npm install.
@@ -338,7 +338,7 @@ verify:analytics:
     - azure-deploy
   # renovate: datasource=docker depName=azure-cli registryUrl=https://mcr.microsoft.com
   image:
-    name: harbor.focuscell.org/mcr-proxy/azure-cli:2.93.0
+    name: harbor.focuscell.org/mcr-proxy/azure-cli:2.94.0
     entrypoint: [""]
   needs:
     - job: package:apply-proxy
@@ -384,7 +384,7 @@ verify:analytics:
     - azure-deploy
   # renovate: datasource=docker depName=azure-cli registryUrl=https://mcr.microsoft.com
   image:
-    name: harbor.focuscell.org/mcr-proxy/azure-cli:2.93.0
+    name: harbor.focuscell.org/mcr-proxy/azure-cli:2.94.0
     entrypoint: [""]
   # One writer or reader of the workflow at a time, across pipelines.
   resource_group: logicapp-mtcottages-intake
