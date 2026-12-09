@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.12 <25"
+    "node": ">=22.23.4 <27"
   },
-  "packageManager": "npm@11.5.2",
+  "packageManager": "npm@12.2.3",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
@@ -16,8 +16,8 @@
     "test:e2e": "npm --prefix e2e test"
   },
   "dependencies": {
-    "astro": "7.2.1",
-    "three": "^0.160.1"
+    "astro": "7.4.14",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@fontsource/source-sans-3": "5.3.1",

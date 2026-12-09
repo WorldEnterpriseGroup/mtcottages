@@ -1,1 +1,6 @@
-azure-functions>=1.20.0,<2.0.0
+# azure-functions 2.x is the 1.x API built for Python 3.13+ ("no code changes are
+# required", 2.0.0 release notes) and refuses older interpreters. The Function App's
+# Python version is set on the Azure resource, not in this repo, so each runtime gets
+# the newest line it can install; Kudu resolves the marker at publish.
+azure-functions>=2.4.0,<3.0.0; python_version >= "3.13"
+azure-functions>=1.26.0,<2.0.0; python_version < "3.13"
