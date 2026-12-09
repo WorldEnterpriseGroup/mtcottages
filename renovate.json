@@ -1,6 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["local>FocusApiary/dot-github:renovate-default"],
+  "description": "main is the default branch, but gh-pages is the live site. Renovate opens its MRs against gh-pages so routine updates land on the live branch directly and main never drifts ahead of it (#96). A person merges every one: Renovate opens, never merges.",
+  "baseBranches": ["gh-pages"],
+  "automerge": false,
+  "lockFileMaintenance": {
+    "automerge": false
+  },
   "customManagers": [
     {
       "customType": "regex",
