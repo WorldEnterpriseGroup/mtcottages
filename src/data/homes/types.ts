@@ -104,6 +104,13 @@ export type NearbyPlace = {
   checked?: string;
 };
 
+/**
+ * A real walkthrough filmed on site (WorldEnterpriseGroup/mtcottages#80). Paths are
+ * under public/. Real footage only: never an embed, stock clip or AI video. Checked by
+ * scripts/lib/walkthrough.mjs.
+ */
+export type Walkthrough = { src: string; poster: string; captions: string; description: string; durationSeconds: number };
+
 export type HomeMicrosite = {
   /** Matches the cottage id in src/data/site.ts (e.g. "henrietta", "oak", "broad"). */
   id: string;
@@ -143,4 +150,6 @@ export type HomeMicrosite = {
   directionsFrom: { label: string; origin: string }[];
   /** Optional resident guide (utilities, handbook, arrival). When present, the home gets a guide.html page. */
   guide?: GuideSection[];
+  /** Optional real walkthrough video, shown on the tour page. Absent until footage is filmed. */
+  walkthrough?: Walkthrough;
 };
