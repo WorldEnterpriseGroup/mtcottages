@@ -458,7 +458,8 @@ canary:intake:
 # issues and epics APIs, with ROADMAP_API_TOKEN (a read_api project access
 # token, masked). See docs/marketing/roadmap.md.
 
-.roadmap:image: &roadmap_image "harbor.focuscell.org/dockerhub-proxy/library/python:3.15-slim"
+# Node (not Python) since the renderer is TypeScript-ported; the playwright mirror already carries node.
+.roadmap:image: &roadmap_image "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
 
 roadmap:test:
   stage: preflight
@@ -471,8 +472,8 @@ roadmap:test:
           - scripts/roadmap/**/*
           - .gitlab-ci.yml
   script:
-    - python3 -m unittest discover -s scripts/roadmap -v
-    - python3 -I scripts/roadmap/render_roadmap.py --issues scripts/roadmap/fixtures/issues.json --epics scripts/roadmap/fixtures/epics.json --out roadmap/index.html
+    - node --test scripts/roadmap/test_render_roadmap.test.mjs
+    - node scripts/roadmap/render_roadmap.mjs --issues scripts/roadmap/fixtures/issues.json --epics scripts/roadmap/fixtures/epics.json --stats scripts/roadmap/fixtures/stats.json --out roadmap/index.html
   artifacts:
     paths:
       - roadmap/
@@ -490,7 +491,7 @@ roadmap:
           - scripts/roadmap/**/*
           - .gitlab-ci.yml
   script:
-    - python3 -I scripts/roadmap/render_roadmap.py --out roadmap/index.html --min-issues 1
+    - node scripts/roadmap/render_roadmap.mjs --out roadmap/index.html --min-issues 1
   artifacts:
     expose_as: "growth roadmap"
     paths:

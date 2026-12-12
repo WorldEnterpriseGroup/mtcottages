@@ -20,13 +20,12 @@ The roadmap page is built only by `scripts/roadmap/render_roadmap.py` (CI jobs `
 
 ## Recommendation
 
-Option 2, in two MRs: (a) port the existing renderer to TypeScript with output-identical tests against `scripts/roadmap/fixtures`, then retire the Python job; (b) add the metrics block in TypeScript, with the "no data" fallback tested by an unreachable API stub.
+**Decided (Commander, #67 note 811535): option 2, built in this one MR (!131).** The port and the metrics block land together: `scripts/roadmap/render_roadmap.mjs` replaces the Python renderer, which is removed. The port is output-identical to the Python render on the fixtures except for the added `.stats` CSS rules; the metrics block is the only other addition. The "no data" fallback is tested by an unreachable-API stub. The stats key is the masked CI variable `ANALYTICS_FUNCTION_KEY`, sent as a header and never printed. The Node image is the playwright mirror the site jobs already use.
 
-## Open items for the CEO
+## Open items
 
-- Approve the port as an exception to the p0 rule, or choose option 1.
-- Name the Node image the roadmap job should use (the `harbor` mirror, as the Python job does now).
+- Add the masked CI variable `ANALYTICS_FUNCTION_KEY` to the project before the metrics show live numbers; until then the block reads "no data".
 
 ## Not in this doc
 
-No code change, no metrics block, no MR closes #67.
+The code is in !131. It does not close #67; that happens only after the page is deployed and checked live.
