@@ -1,0 +1,47 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["local>FocusApiary/dot-github:renovate-default"],
+  "description": "main is the default branch, but gh-pages is the live site. Renovate opens its MRs against gh-pages so routine updates land on the live branch directly and main never drifts ahead of it (#96). A person merges every one: Renovate opens, never merges.",
+  "baseBranches": ["gh-pages"],
+  "automerge": false,
+  "lockFileMaintenance": {
+    "automerge": false
+  },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "launch-sequence includes are pinned by commit SHA with a `# tag vX.Y.Z` comment on the same line; Renovate moves the tag and its SHA together.",
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "matchStrings": [
+        "project: '?DroidOpsInc/launch-sequence'?\\s*\\n\\s*ref: '?(?<currentDigest>[0-9a-f]{40})'?\\s*# tag (?<currentValue>v\\d+\\.\\d+\\.\\d+)"
+      ],
+      "depNameTemplate": "DroidOpsInc/launch-sequence",
+      "datasourceTemplate": "gitlab-tags",
+      "registryUrlTemplate": "https://git.developerdojo.org"
+    },
+    {
+      "customType": "regex",
+      "description": "PREFLIGHT_IMAGE is a CI variable, which the gitlabci manager does not read. Custom managers ignore registryAliases, so the Harbor proxy-cache path is looked up upstream (as in the org annotation manager, infrastructure#1117).",
+      "managerFilePatterns": ["/^\\.gitlab-ci\\.yml$/"],
+      "matchStrings": [
+        "(?:PREFLIGHT_IMAGE):\\s+\"(?<depName>[^\":]+(?:/[^\":]+)+):(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker",
+      "packageNameTemplate": "{{{replace '^harbor[.]focuscell[.]org/mcr-proxy/' 'mcr.microsoft.com/' (replace '^harbor[.]focuscell[.]org/dockerhub-proxy/' 'docker.io/' depName)}}}"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The Playwright image tag must match @playwright/test in e2e/package.json, or the bundled browsers do not fit the test runner. Bump the npm package and every image (site-check, e2e:site-live E2E_IMAGE, smoke:apply-proxy) in one MR.",
+      "matchPackageNames": [
+        "@playwright/test",
+        "playwright",
+        "mcr.microsoft.com/playwright",
+        "harbor.focuscell.org/mcr-proxy/playwright"
+      ],
+      "groupName": "playwright",
+      "groupSlug": "playwright"
+    }
+  ]
+}
