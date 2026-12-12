@@ -177,6 +177,24 @@ verify:site-live:
   script:
     - python3 -I scripts/check-live-build.py --expect "$CI_COMMIT_SHA" --deploy-ref gh-pages --timeout 5100 --interval 60
 
+# Hourly watch on the live site (WorldEnterpriseGroup/mtcottages#102). It runs only
+# on a pipeline schedule with SITE_LIVE_WATCH=1 (set on the schedule), and it
+# expects the current gh-pages head, not this pipeline's commit, so a main-only
+# commit cannot raise a false alarm. A 404 or a stale build.json fails the
+# scheduled pipeline within about an hour; GitLab mails the schedule owner on
+# failure. Read-only: it GETs the public build.json and fetches gh-pages.
+site-live-watch:
+  stage: smoke
+  image: ${PREFLIGHT_IMAGE}
+  needs: []
+  interruptible: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SITE_LIVE_WATCH == "1"'
+  timeout: 15 minutes
+  script:
+    - git fetch --no-tags origin gh-pages
+    - python3 -I scripts/check-live-build.py --expect "$(git rev-parse FETCH_HEAD)" --deploy-ref gh-pages --timeout 600 --interval 60
+
 # Live browser suite after each gh-pages publish (#97; it ran on GitHub Actions
 # before). verify:site-live proves mtcottages.com serves this commit, then the
 # launch-sequence template dispatches a Playwright Job in the ci namespace that
