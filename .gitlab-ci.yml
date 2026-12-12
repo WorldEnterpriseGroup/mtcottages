@@ -161,21 +161,42 @@ site-check:
 # contains it, within the deadline. The deploy takes ~25 minutes plus a queued
 # run ahead of it, so it waits up to 85 minutes.
 #
-# On main it fails at once when main has a commit gh-pages lacks: main never
-# deploys, so that work cannot go live until it is merged into gh-pages. The
-# scheduled pipelines on both branches re-check, which catches a deploy that
-# stalls with no new push. Read-only: it only GETs the public site and fetches
-# from this project.
+# gh-pages only. It proves the publish, and it never runs on main: main is not
+# published, so a main pipeline is judged by verify:main-publish instead
+# (WorldEnterpriseGroup/mtcottages#96). The scheduled pipeline on gh-pages
+# re-checks, which catches a deploy that stalls with no new push. Read-only: it
+# only GETs the public site and fetches from this project.
 verify:site-live:
   stage: smoke
   image: ${PREFLIGHT_IMAGE}
   needs: []
   interruptible: false
   rules:
-    - if: '$CI_COMMIT_BRANCH =~ /^(gh-pages|main)$/ && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
+    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
   timeout: 100 minutes
   script:
     - python3 -I scripts/check-live-build.py --expect "$CI_COMMIT_SHA" --deploy-ref gh-pages --timeout 5100 --interval 60
+
+# main stays green by design (WorldEnterpriseGroup/mtcottages#96). main is not
+# published: only a person merges main into gh-pages, so a red main that only
+# means "unpublished commits are waiting" hid real failures. This job judges
+# main's health. It FAILS only when mtcottages.com does not serve the current
+# gh-pages head. When main is ahead of gh-pages it PASSES, reuses the open
+# "Publish: main into gh-pages" MR (main -> gh-pages, merge commit) or warns
+# with the unpublished commits when none is open. This job never merges and
+# never pushes. It opens no MR yet: no project token variable is provisioned
+# for it, and the rule is in CLAUDE.md. Read-only apart from the MR list
+# (CI_JOB_TOKEN).
+verify:main-publish:
+  stage: smoke
+  image: ${PREFLIGHT_IMAGE}
+  needs: []
+  interruptible: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
+  timeout: 100 minutes
+  script:
+    - python3 -I scripts/check-main-publish.py --main-sha "$CI_COMMIT_SHA" --project-id "$CI_PROJECT_ID" --api "$CI_API_V4_URL"
 
 # Hourly watch on the live site (WorldEnterpriseGroup/mtcottages#102). It runs only
 # on a pipeline schedule with SITE_LIVE_WATCH=1 (set on the schedule), and it
