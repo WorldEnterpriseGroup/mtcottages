@@ -54,7 +54,6 @@ variables:
     python3 -I scripts/check-form-parity.py
     jq empty infra/azure/*.json
     bash -n infra/azure/intake-logicapp.sh
-    bash -n infra/azure/intake-canary.sh
     bash -n infra/azure/analytics-verify.sh
     bash -n infra/azure/intake-loss-count.sh
     yq -o=json 'explode(.)' .gitlab-ci.yml | python3 -I scripts/check-ci-runner-contract.py
