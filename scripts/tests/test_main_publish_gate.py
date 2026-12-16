@@ -82,6 +82,10 @@ class FindPublishMrTest(unittest.TestCase):
         found = gate.find_publish_mr([mr(3, source="feature"), mr(5)])
         self.assertEqual(found["iid"], 5)
 
+    def test_picks_a_publish_branch_mr_when_main_conflicts_with_gh_pages(self):
+        found = gate.find_publish_mr([mr(3, source="feature"), mr(6, source="publish/main-into-gh-pages")])
+        self.assertEqual(found["iid"], 6)
+
     def test_ignores_other_targets_and_closed_mrs(self):
         self.assertIsNone(gate.find_publish_mr([mr(3, target="main"), mr(4, state="closed")]))
 
