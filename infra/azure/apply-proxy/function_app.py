@@ -92,7 +92,7 @@ ALLOWED_FIELDS = {
     "firstName", "lastName", "email", "phone", "moveInDate", "duration", "occupants",
     "preferredLocation", "homeSize", "stayType", "pets", "employment", "monthlyBudget",
     "furnishedNeeds", "message", "screeningConsent", "termsAccepted", "website", "sourceUrl",
-    "propertyId", "submissionId",
+    "propertyId", "submissionId", "audience", "stayLength",
 }
 FIELD_LIMITS = {
     "firstName": 100,
@@ -116,6 +116,8 @@ FIELD_LIMITS = {
     "propertyId": 64,
     "furnishedNeeds": 1000,
     "submissionId": 36,
+    "audience": 64,
+    "stayLength": 64,
 }
 CHOICE_FIELDS = {
     "duration": frozenset({
@@ -133,6 +135,10 @@ CHOICE_FIELDS = {
         "Family or furnished stay", "Research or fellowship", "Personal transition", "Something else",
     }),
     "pets": frozenset({"No pets", "Yes — I’ll share details below", "Prefer to discuss"}),
+    # Optional, non-identifying (WorldEnterpriseGroup/mtcottages#31): who is asking
+    # and for how long, so replies are faster and hubs can be measured.
+    "audience": frozenset({"Traveling nurse or healthcare worker", "Work or project crew", "Insurance-placed household", "Family or relocating household", "Student, researcher or fellow", "Something else"}),
+    "stayLength": frozenset({"Under a month", "1 to 3 months", "3 to 6 months", "6 to 12 months", "12 months or more"}),
 }
 REQUIRED_FIELDS = (
     "firstName", "lastName", "email", "phone", "stayType", "preferredLocation", "moveInDate",

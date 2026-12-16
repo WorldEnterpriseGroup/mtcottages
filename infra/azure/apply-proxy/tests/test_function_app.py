@@ -1089,3 +1089,54 @@ def test_logic_app_deletes_only_canary_leads_after_answering():
     assert delete["method"] == "delete"
     assert "body('Create_D365_Applicant_Lead')?['leadid']" in delete["path"]
     assert cleanup["else"]["actions"] == {}
+
+
+# ---------------------------------------------------------------------------
+# Audience and stay length (WorldEnterpriseGroup/mtcottages#31)
+# ---------------------------------------------------------------------------
+
+AUDIENCES = [
+    "Traveling nurse or healthcare worker", "Work or project crew", "Insurance-placed household",
+    "Family or relocating household", "Student, researcher or fellow", "Something else",
+]
+STAY_LENGTHS = ["Under a month", "1 to 3 months", "3 to 6 months", "6 to 12 months", "12 months or more"]
+
+
+def test_audience_and_stay_length_are_allowed_optional_choice_fields():
+    assert {"audience", "stayLength"} <= function_app.ALLOWED_FIELDS
+    assert set(function_app.CHOICE_FIELDS["audience"]) == set(AUDIENCES)
+    assert set(function_app.CHOICE_FIELDS["stayLength"]) == set(STAY_LENGTHS)
+    assert not {"audience", "stayLength"} & set(function_app.REQUIRED_FIELDS)
+    assert function_app._validate_submission(_valid_payload()) is None
+
+
+@pytest.mark.parametrize("field,value", [("audience", a) for a in AUDIENCES] + [("stayLength", s) for s in STAY_LENGTHS])
+def test_each_listed_audience_and_stay_length_is_accepted(field, value):
+    payload = _valid_payload()
+    payload[field] = value
+    assert function_app._validate_submission(payload) is None
+
+
+@pytest.mark.parametrize("field", ["audience", "stayLength"])
+def test_unlisted_audience_or_stay_length_is_rejected(field):
+    payload = _valid_payload()
+    payload[field] = "custom"
+    assert function_app._validate_submission(payload) == "Please choose a valid option"
+
+
+def test_audience_and_stay_length_are_forwarded_to_the_logic_app(intake):
+    payload = _payload_with_id()
+    payload["audience"] = AUDIENCES[0]
+    payload["stayLength"] = STAY_LENGTHS[2]
+    response = _apply(_form_request(payload, headers=_request_from("192.0.2.60")))
+    assert response.status_code == 200
+    sent = intake.calls[0]["payload"]
+    assert sent["audience"] == AUDIENCES[0]
+    assert sent["stayLength"] == STAY_LENGTHS[2]
+
+
+def test_inquiry_without_audience_or_stay_length_still_reaches_intake(intake):
+    response = _apply(_form_request(_payload_with_id(), headers=_request_from("192.0.2.61")))
+    assert response.status_code == 200
+    assert "audience" not in intake.calls[0]["payload"]
+    assert "stayLength" not in intake.calls[0]["payload"]

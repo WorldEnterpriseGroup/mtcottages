@@ -25,6 +25,8 @@ EXPECTED_SELECTS = {
     "homeSize": ["", "Studio or one-bedroom", "Two-bedroom", "Three-bedroom", "Four-bedroom", "Open to options"],
     "stayType": ["", "Travel or healthcare assignment", "Work or relocation", "Insurance housing", "Family or furnished stay", "Research or fellowship", "Personal transition", "Something else"],
     "pets": ["", "No pets", "Yes — I’ll share details below", "Prefer to discuss"],
+    "audience": ["", "Traveling nurse or healthcare worker", "Work or project crew", "Insurance-placed household", "Family or relocating household", "Student, researcher or fellow", "Something else"],
+    "stayLength": ["", "Under a month", "1 to 3 months", "3 to 6 months", "6 to 12 months", "12 months or more"],
 }
 
 
