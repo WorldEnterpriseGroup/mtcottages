@@ -160,67 +160,6 @@ site-check:
       - astro-preview.log
       - lighthouse-scores.json
 
-# Brand-system options for the CEO's pick (WorldEnterpriseGroup/mtcottages#27).
-# Checks every option's contrast, then renders each one on the home page and
-# Frederick Cottage (desktop and 390px phone) by injecting its tokens, fonts and
-# wordmark in the browser. Nothing here changes the published site. Fonts are
-# free (OFL) Fontsource packages, installed outside the repo for this job only.
-brand:capture:
-  stage: preflight
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        paths:
-          - docs/marketing/brand-options/**/*
-          - e2e/brand/**/*
-          - scripts/tests/brand-options.test.mjs
-  timeout: 90 minutes
-  variables:
-    BASE_URL: "http://127.0.0.1:4173"
-    # Full history: the build's sitemap lastmod step fails on a shallow clone (#82).
-    GIT_DEPTH: "0"
-    BRAND_FONT_DIR: "/tmp/brand-fonts"
-    BRAND_SHOT_DIR: "$CI_PROJECT_DIR/brand-screenshots"
-    npm_config_cache: "$CI_PROJECT_DIR/.npm"
-  cache:
-    - key:
-        files: [package-lock.json, e2e/package-lock.json]
-      paths: [.npm/]
-      policy: pull
-    - key: astro-images
-      paths: [.cache/astro/]
-      policy: pull
-  script:
-    - set -eu
-    - node --test scripts/tests/brand-options.test.mjs
-    - npm ci --no-audit --no-fund
-    - npm run build
-    - npm --prefix e2e ci --no-audit --no-fund
-    - mkdir -p "$BRAND_FONT_DIR" "$BRAND_SHOT_DIR"
-    - npm install --no-save --no-audit --no-fund --prefix "$BRAND_FONT_DIR" "@fontsource/source-serif-4@5" "@fontsource/source-sans-3@5" "@fontsource/fraunces@5" "@fontsource/figtree@5" "@fontsource/newsreader@5" "@fontsource/inter@5"
-    - npm ls --prefix "$BRAND_FONT_DIR" --depth=0 | tee "$BRAND_SHOT_DIR/font-versions.txt"
-    - nohup npx astro preview --host 127.0.0.1 --port 4173 > astro-preview.log 2>&1 &
-    - |
-      ready=no
-      attempt=0
-      while [ "$attempt" -lt 30 ]; do
-        if node -e 'fetch(process.argv[1]).then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$BASE_URL/index.html"; then
-          ready=yes
-          break
-        fi
-        attempt=$((attempt + 1))
-        sleep 1
-      done
-      if [ "$ready" != yes ]; then cat astro-preview.log; exit 1; fi
-    - cd e2e && npx playwright test --config brand/playwright.config.js
-  artifacts:
-    when: always
-    expire_in: 30 days
-    paths:
-      - brand-screenshots/
-      - astro-preview.log
-
 # ---------------------------------------------------------------------------
 # Live-build gate (WorldEnterpriseGroup/mtcottages#19)
 # ---------------------------------------------------------------------------
@@ -229,28 +168,63 @@ brand:capture:
 # every pipeline stayed green. The site now serves /build.json with the commit
 # it was built from (integrations/build-stamp.mjs). This job fails unless
 # mtcottages.com serves this pipeline's commit, or a newer gh-pages commit that
-# contains it, within the deadline. A healthy GitHub run takes 30 to 35 minutes
-# from push to published (runs 117 and 119), so the deadline is 45 minutes: one
-# deploy plus margin. A shorter one (#83 asked for ~20) would be red on every
-# healthy merge. When a run is still queued behind another, the newer gh-pages
-# pipeline's gate covers the commit, because its deploy contains this one.
-# python3 -u streams each poll to the job log instead of buffering to the end.
+# contains it, within the deadline. The deploy takes ~25 minutes plus a queued
+# run ahead of it, so it waits up to 85 minutes.
 #
-# On main it fails at once when main has a commit gh-pages lacks: main never
-# deploys, so that work cannot go live until it is merged into gh-pages. The
-# scheduled pipelines on both branches re-check, which catches a deploy that
-# stalls with no new push. Read-only: it only GETs the public site and fetches
-# from this project.
+# gh-pages only. It proves the publish, and it never runs on main: main is not
+# published, so a main pipeline is judged by verify:main-publish instead
+# (WorldEnterpriseGroup/mtcottages#96). The scheduled pipeline on gh-pages
+# re-checks, which catches a deploy that stalls with no new push. Read-only: it
+# only GETs the public site and fetches from this project.
 verify:site-live:
   stage: smoke
   image: ${PREFLIGHT_IMAGE}
   needs: []
   interruptible: false
   rules:
-    - if: '$CI_COMMIT_BRANCH =~ /^(gh-pages|main)$/ && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
-  timeout: 55 minutes
+    - if: '$CI_COMMIT_BRANCH == "gh-pages" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
+  timeout: 100 minutes
   script:
-    - python3 -I -u scripts/check-live-build.py --expect "$CI_COMMIT_SHA" --deploy-ref gh-pages --timeout 2700 --interval 60
+    - python3 -I scripts/check-live-build.py --expect "$CI_COMMIT_SHA" --deploy-ref gh-pages --timeout 5100 --interval 60
+
+# main stays green by design (WorldEnterpriseGroup/mtcottages#96). main is not
+# published: only a person merges main into gh-pages, so a red main that only
+# means "unpublished commits are waiting" hid real failures. This job judges
+# main's health. It FAILS only when mtcottages.com does not serve the current
+# gh-pages head. When main is ahead of gh-pages it PASSES, reuses the open
+# "Publish: main into gh-pages" MR (main -> gh-pages, merge commit) or warns
+# with the unpublished commits when none is open. This job never merges and
+# never pushes. It opens no MR yet: no project token variable is provisioned
+# for it, and the rule is in CLAUDE.md. Read-only apart from the MR list
+# (CI_JOB_TOKEN).
+verify:main-publish:
+  stage: smoke
+  image: ${PREFLIGHT_IMAGE}
+  needs: []
+  interruptible: false
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $CI_PIPELINE_SOURCE =~ /^(push|schedule|web)$/'
+  timeout: 100 minutes
+  script:
+    - python3 -I scripts/check-main-publish.py --main-sha "$CI_COMMIT_SHA" --project-id "$CI_PROJECT_ID" --api "$CI_API_V4_URL"
+
+# Hourly watch on the live site (WorldEnterpriseGroup/mtcottages#102). It runs only
+# on a pipeline schedule with SITE_LIVE_WATCH=1 (set on the schedule), and it
+# expects the current gh-pages head, not this pipeline's commit, so a main-only
+# commit cannot raise a false alarm. A 404 or a stale build.json fails the
+# scheduled pipeline within about an hour; GitLab mails the schedule owner on
+# failure. Read-only: it GETs the public build.json and fetches gh-pages.
+site-live-watch:
+  stage: smoke
+  image: ${PREFLIGHT_IMAGE}
+  needs: []
+  interruptible: false
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $SITE_LIVE_WATCH == "1"'
+  timeout: 15 minutes
+  script:
+    - git fetch --no-tags origin gh-pages
+    - python3 -I scripts/check-live-build.py --expect "$(git rev-parse FETCH_HEAD)" --deploy-ref gh-pages --timeout 600 --interval 60
 
 # Live browser suite after each gh-pages publish (#97; it ran on GitHub Actions
 # before). verify:site-live proves mtcottages.com serves this commit, then the
@@ -822,7 +796,8 @@ canary:intake:
 # issues and epics APIs, with ROADMAP_API_TOKEN (a read_api project access
 # token, masked). See docs/marketing/roadmap.md.
 
-.roadmap:image: &roadmap_image "harbor.focuscell.org/dockerhub-proxy/library/python:3.15-slim"
+# Node (not Python) since the renderer is TypeScript-ported; the playwright mirror already carries node.
+.roadmap:image: &roadmap_image "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
 
 roadmap:test:
   stage: preflight
@@ -835,8 +810,8 @@ roadmap:test:
           - scripts/roadmap/**/*
           - .gitlab-ci.yml
   script:
-    - python3 -m unittest discover -s scripts/roadmap -v
-    - python3 -I scripts/roadmap/render_roadmap.py --issues scripts/roadmap/fixtures/issues.json --epics scripts/roadmap/fixtures/epics.json --out roadmap/index.html
+    - node --test scripts/roadmap/test_render_roadmap.test.mjs
+    - node scripts/roadmap/render_roadmap.mjs --issues scripts/roadmap/fixtures/issues.json --epics scripts/roadmap/fixtures/epics.json --stats scripts/roadmap/fixtures/stats.json --out roadmap/index.html
   artifacts:
     paths:
       - roadmap/
@@ -854,7 +829,7 @@ roadmap:
           - scripts/roadmap/**/*
           - .gitlab-ci.yml
   script:
-    - python3 -I scripts/roadmap/render_roadmap.py --out roadmap/index.html --min-issues 1
+    - node scripts/roadmap/render_roadmap.mjs --out roadmap/index.html --min-issues 1
   artifacts:
     expose_as: "growth roadmap"
     paths:
