@@ -60,6 +60,7 @@
         <input type="hidden" name="sourceUrl" value="https://stay.mtcottages.com/">
         <input type="hidden" name="propertyId" value="">
         <input type="hidden" name="submissionId" value="">
+        <input type="hidden" name="attribution" value="">
         <p class="form-status" data-form-status role="status" aria-live="polite"></p>
         <button class="button" type="submit" data-requires-turnstile>Send inquiry <span aria-hidden="true">↗</span></button>
       </form>
@@ -143,6 +144,17 @@
       chooseOption("pets", [params.get("pets")]);
       const sourceUrl = new URL(window.location.href);
       form.querySelector('[name="sourceUrl"]').value = `${sourceUrl.origin}${sourceUrl.pathname}`.slice(0, 500);
+
+      // Campaign attribution (#40, docs/marketing/utm.md): allow-listed utm_* and src
+      // values as short slugs, forwarded in one non-sensitive field. The Function
+      // cleans it again, so this is a courtesy, not the control.
+      const attributionKeys = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "src"];
+      const attribution = attributionKeys
+        .map((key) => [key, (params.get(key) || "").trim().toLowerCase()])
+        .filter(([, value]) => /^[a-z0-9][a-z0-9._-]{0,63}$/.test(value))
+        .map(([key, value]) => `${key}=${value}`)
+        .join("&");
+      form.querySelector('[name="attribution"]').value = attribution;
 
       // One idempotency key per inquiry. It survives a failed send so a retry
       // never creates a second lead; it is replaced only after a success.
