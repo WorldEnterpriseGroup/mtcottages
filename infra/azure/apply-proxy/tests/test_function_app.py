@@ -1193,3 +1193,155 @@ def test_longest_browser_attribution_of_449_characters_is_accepted_and_forwarded
     response = _apply(_form_request(payload, headers=_request_from("192.0.2.63")))
     assert response.status_code == 200
     assert intake.calls[0]["payload"]["attribution"] == value
+
+
+# ---------------------------------------------------------------------------
+# Waitlist: "tell me when a home opens" (WorldEnterpriseGroup/mtcottages#63)
+# ---------------------------------------------------------------------------
+
+WAITLIST_SENSITIVE_FIELDS = ("employment", "monthlyBudget", "furnishedNeeds", "pets", "screeningConsent", "homeSize")
+
+
+def _waitlist_payload(**overrides):
+    payload = {
+        "intent": "waitlist",
+        "firstName": "Ada",
+        "lastName": "Lovelace",
+        "email": "ada@example.com",
+        "preferredLocation": "Marietta, OH",
+        "moveInDate": "2027-02-01",
+        "audience": AUDIENCES[0],
+        "stayLength": STAY_LENGTHS[1],
+        "waitlistConsent": "yes",
+        "submissionId": SUBMISSION_ID,
+        "cf-turnstile-response": "turnstile-token",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_waitlist_fields_are_allowed_and_intent_is_a_fixed_choice():
+    assert {"intent", "waitlistConsent"} <= function_app.ALLOWED_FIELDS
+    assert set(function_app.CHOICE_FIELDS["intent"]) == {"waitlist"}
+    assert not {"intent", "waitlistConsent"} & set(function_app.REQUIRED_FIELDS)
+
+
+def test_short_waitlist_entry_is_valid_without_phone_household_or_message():
+    assert function_app._validate_submission(_waitlist_payload()) is None
+    assert function_app._validate_submission(_waitlist_payload(phone="555-555-1212")) is None
+
+
+def test_ordinary_inquiry_still_needs_every_required_field():
+    payload = _valid_payload()
+    payload.pop("phone")
+    assert function_app._validate_submission(payload) == "Please complete the required fields"
+
+
+@pytest.mark.parametrize("field", ["firstName", "lastName", "email", "preferredLocation", "moveInDate"])
+def test_waitlist_entry_needs_name_email_town_and_dates(field):
+    assert function_app._validate_submission(_waitlist_payload(**{field: ""})) == "Please complete the required fields"
+
+
+@pytest.mark.parametrize("consent", ["", "no", "maybe"])
+def test_waitlist_entry_needs_explicit_consent(consent):
+    assert function_app._validate_submission(_waitlist_payload(waitlistConsent=consent)) == (
+        "Please confirm you want to hear from Mt Cottages when a home opens"
+    )
+
+
+def test_waitlist_entry_without_the_consent_field_is_refused():
+    payload = _waitlist_payload()
+    payload.pop("waitlistConsent")
+    assert function_app._validate_submission(payload) == "Please confirm you want to hear from Mt Cottages when a home opens"
+
+
+def test_waitlist_validation_still_checks_formats():
+    assert function_app._validate_submission(_waitlist_payload(email="not-an-email")) == "Please provide a valid email"
+    assert function_app._validate_submission(_waitlist_payload(phone="abc")) == "Please provide a valid phone number"
+    assert function_app._validate_submission(_waitlist_payload(moveInDate="soon")) == "Please provide a valid move-in date"
+    assert function_app._validate_submission(_waitlist_payload(preferredLocation="Narnia")) == "Please choose a valid option"
+    assert function_app._validate_submission(_waitlist_payload(intent="newsletter")) == "Please choose a valid option"
+
+
+def test_waitlist_entry_is_forwarded_with_the_contract_defaults(intake):
+    response = _apply(_form_request(_waitlist_payload(), headers=_request_from("192.0.2.70")))
+    assert response.status_code == 200
+    sent = intake.calls[0]["payload"]
+    assert sent["intent"] == "waitlist"
+    assert sent["waitlistConsent"] == "yes"
+    assert sent["audience"] == AUDIENCES[0]
+    assert sent["stayLength"] == STAY_LENGTHS[1]
+    assert sent["preferredLocation"] == "Marietta, OH"
+    # The Logic App contract requires these; the proxy fills neutral placeholders.
+    assert sent["termsAccepted"] == "yes"
+    assert sent["phone"] == ""
+    assert sent["stayType"] == "Something else"
+    assert sent["duration"] == "Flexible / not sure"
+    assert sent["occupants"] == "1"
+    assert sent["message"].startswith("Waitlist")
+
+
+def test_waitlist_entry_never_carries_sensitive_or_free_text_fields(intake):
+    tampered = _waitlist_payload(
+        employment="Nurse at a hospital", monthlyBudget="2000", furnishedNeeds="wheelchair ramp", pets="No pets",
+        screeningConsent="yes", homeSize="Two-bedroom", occupants="4", message="my SSN is 000-00-0000", termsAccepted="yes",
+    )
+    response = _apply(_form_request(tampered, headers=_request_from("192.0.2.71")))
+    assert response.status_code == 200
+    sent = intake.calls[0]["payload"]
+    for field in WAITLIST_SENSITIVE_FIELDS:
+        assert field not in sent, field
+    assert sent["occupants"] == "1", "the contract placeholder, not the tampered value"
+    assert "SSN" not in json.dumps(sent)
+    assert "Nurse" not in json.dumps(sent)
+
+
+def test_waitlist_entry_keeps_its_attribution_and_property(intake):
+    payload = _waitlist_payload(propertyId="oak", attribution="utm_source=newsletter&src=available")
+    response = _apply(_form_request(payload, headers=_request_from("192.0.2.72")))
+    assert response.status_code == 200
+    sent = intake.calls[0]["payload"]
+    assert sent["propertyId"] == "oak"
+    assert sent["attribution"] == "utm_source=newsletter&src=available"
+
+
+def test_waitlist_entry_still_needs_the_human_check_and_honeypot(intake):
+    assert _apply(_form_request(_waitlist_payload(website="spam"), headers=_request_from("192.0.2.73"))).status_code == 400
+    assert intake.calls == []
+
+
+def _waitlist_envelope(channel):
+    lead = {**_waitlist_payload(), "phone": "", "message": "Waitlist request: tell me when a home opens.", "stayType": "Something else"}
+    return {"version": 1, "channel": channel, "submissionId": SUBMISSION_ID, "delivery": "delivered", "canary": False, "lead": lead}
+
+
+def test_staff_are_told_it_is_a_waitlist_entry_not_an_inquiry():
+    envelope = _waitlist_envelope("staff-email")
+    subject, text, markup = function_app.intake_notify.staff_email(envelope)
+    assert subject.startswith("New waitlist entry:")
+    assert "waitlist" in text.lower() and "New stay inquiry" not in subject
+    assert "Stay type" not in text and "Occupants" not in text
+    card = function_app.intake_notify.teams_card(_waitlist_envelope("teams"))
+    assert "waitlist" in json.dumps(card).lower()
+    assert "New stay inquiry" not in json.dumps(card)
+
+
+def test_guest_confirmation_for_a_waitlist_entry_says_how_to_unsubscribe():
+    subject, text, markup = function_app.intake_notify.guest_email(_waitlist_envelope("guest-email"))
+    assert "waitlist" in subject.lower()
+    for body in (text, markup):
+        assert "unsubscribe" in body.lower()
+        assert "stay@mtcottages.com" in body
+    assert "video walkthrough" not in text
+
+
+def test_logic_app_labels_waitlist_leads_for_ops():
+    definition = json.loads((FUNCTION_PATH.parents[1] / "mtcottages-intake.definition.json").read_text(encoding="utf-8"))
+    properties = definition["triggers"]["manual"]["inputs"]["schema"]["properties"]
+    assert {"intent", "waitlistConsent"} <= set(properties)
+    required = set(definition["triggers"]["manual"]["inputs"]["schema"]["required"])
+    assert not {"intent", "waitlistConsent"} & required
+    owner_team = definition["actions"]["Require_MtCottages_Business_Unit"]["actions"]["Require_MtCottages_Owner_Team"]["actions"]
+    body = owner_team["Create_D365_Applicant_Lead"]["inputs"]["body"]
+    assert "WAITLIST" in body["subject"] and "triggerBody()?['intent']" in body["subject"]
+    assert body["donotemail"] is False
