@@ -1140,3 +1140,56 @@ def test_inquiry_without_audience_or_stay_length_still_reaches_intake(intake):
     assert response.status_code == 200
     assert "audience" not in intake.calls[0]["payload"]
     assert "stayLength" not in intake.calls[0]["payload"]
+
+
+# ---------------------------------------------------------------------------
+# Source attribution (WorldEnterpriseGroup/mtcottages#40, docs/marketing/utm.md)
+# ---------------------------------------------------------------------------
+
+
+def test_attribution_reaches_the_forwarded_payload(intake):
+    payload = _payload_with_id()
+    payload["attribution"] = "utm_source=google&utm_medium=gbp&utm_campaign=spring-2027&src=home"
+    response = _apply(_form_request(payload, headers=_request_from("192.0.2.60")))
+    assert response.status_code == 200
+    forwarded = intake.calls[0]["payload"]
+    assert forwarded["attribution"] == "utm_source=google&utm_medium=gbp&utm_campaign=spring-2027&src=home"
+
+
+def test_attribution_keeps_only_known_keys_and_slug_values(intake):
+    payload = _payload_with_id()
+    payload["attribution"] = (
+        "utm_source=Flyer&utm_medium=print&email=ada@example.com&utm_campaign=<script>&"
+        "utm_content=" + "x" * 200 + "&src=a b&utm_term=ok_term.1"
+    )
+    response = _apply(_form_request(payload, headers=_request_from("192.0.2.61")))
+    assert response.status_code == 200
+    assert intake.calls[0]["payload"]["attribution"] == "utm_source=flyer&utm_medium=print&utm_term=ok_term.1"
+
+
+def test_attribution_is_omitted_when_nothing_valid_remains(intake):
+    payload = _payload_with_id()
+    payload["attribution"] = "email=ada@example.com&utm_source=%00"
+    response = _apply(_form_request(payload, headers=_request_from("192.0.2.62")))
+    assert response.status_code == 200
+    assert intake.calls[0]["payload"].get("attribution", "") == ""
+
+
+def test_clean_attribution_unit():
+    clean = function_app._clean_attribution
+    assert clean("") == ""
+    assert clean("src=home&src=other") == "src=home"
+    assert clean("UTM_SOURCE=Google") == ""
+    assert clean("utm_source=" + "a" * 65) == ""
+
+
+def test_longest_browser_attribution_of_449_characters_is_accepted_and_forwarded(intake):
+    slug = "a" * 64
+    value = "&".join(f"{key}={slug}" for key in function_app.ATTRIBUTION_KEYS)
+    assert len(value) == 449
+    payload = _payload_with_id()
+    payload["attribution"] = value
+    assert function_app._validate_submission(payload) is None
+    response = _apply(_form_request(payload, headers=_request_from("192.0.2.63")))
+    assert response.status_code == 200
+    assert intake.calls[0]["payload"]["attribution"] == value

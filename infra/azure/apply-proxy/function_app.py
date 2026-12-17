@@ -92,7 +92,7 @@ ALLOWED_FIELDS = {
     "firstName", "lastName", "email", "phone", "moveInDate", "duration", "occupants",
     "preferredLocation", "homeSize", "stayType", "pets", "employment", "monthlyBudget",
     "furnishedNeeds", "message", "screeningConsent", "termsAccepted", "website", "sourceUrl",
-    "propertyId", "submissionId", "audience", "stayLength",
+    "propertyId", "submissionId", "audience", "stayLength", "attribution",
 }
 FIELD_LIMITS = {
     "firstName": 100,
@@ -118,7 +118,12 @@ FIELD_LIMITS = {
     "submissionId": 36,
     "audience": 64,
     "stayLength": 64,
+    "attribution": 450,
 }
+# Campaign attribution (#40, docs/marketing/utm.md): the only keys, in this order,
+# that may ride in the `attribution` field. Values are short slugs, never free text.
+ATTRIBUTION_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "src")
+ATTRIBUTION_VALUE_PATTERN = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 CHOICE_FIELDS = {
     "duration": frozenset({
         "One to three months", "Three to twelve months", "A year or more", "Flexible / not sure",
@@ -545,6 +550,22 @@ def _privacy_safe_source_url(value):
     return f"{safe_origin}{path}"[:FIELD_LIMITS["sourceUrl"]]
 
 
+def _clean_attribution(value):
+    """Rebuild the attribution query string from allow-listed keys and slug values."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        parsed = urllib.parse.parse_qs(value.strip()[:FIELD_LIMITS["attribution"]], max_num_fields=20)
+    except ValueError:
+        return ""
+    kept = []
+    for key in ATTRIBUTION_KEYS:
+        candidate = (parsed.get(key) or [""])[0].strip().lower()
+        if ATTRIBUTION_VALUE_PATTERN.fullmatch(candidate):
+            kept.append(f"{key}={candidate}")
+    return "&".join(kept)
+
+
 def _outbound_payload(payload):
     outbound = {}
     for key, value in payload.items():
@@ -553,6 +574,8 @@ def _outbound_payload(payload):
             continue
         if field_name == "sourceUrl":
             value = _privacy_safe_source_url(value)
+        elif field_name == "attribution":
+            value = _clean_attribution(value)
         outbound[field_name] = value[:FIELD_LIMITS.get(field_name, 500)]
     return outbound
 

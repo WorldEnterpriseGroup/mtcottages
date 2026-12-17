@@ -51,7 +51,8 @@
             "propertyId": {"type": "string"},
             "submissionId": {"type": "string"},
             "audience": {"type": "string"},
-            "stayLength": {"type": "string"}
+            "stayLength": {"type": "string"},
+            "attribution": {"type": "string"}
           },
           "required": ["firstName", "lastName", "email", "phone", "stayType", "preferredLocation", "moveInDate", "duration", "occupants", "message", "termsAccepted"]
         }
