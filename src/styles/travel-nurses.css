@@ -1,7 +1,7 @@
 /* Travel-nurse hub (src/components/TravelNurseHub.astro). Built on the site tokens in site.css and town-landing.css. */
 @layer components {
   .tn-hospitals { padding: 0; list-style: none; }
-  .tn-hospital { display: grid; align-content: start; gap: .8rem; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 .8rem 2.2rem rgb(31 40 34 / .06); }
+  .tn-hospital { display: grid; align-content: start; gap: .8rem; padding: var(--space-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 .8rem 2.2rem color-mix(in srgb, var(--ink) 6%, transparent); }
   .tn-hospital h3 { font-size: 1.35rem; max-width: 22ch; }
   .tn-hospital .location { color: var(--muted); font-size: .92rem; }
   .tn-hospital .inline-link { margin-top: auto; color: var(--forest); font-weight: 800; }
