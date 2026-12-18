@@ -5,6 +5,7 @@ import StatusBadge from "../../../components/home/StatusBadge.astro";
 import FloorPlanSvg from "../../../components/home/FloorPlanSvg.astro";
 import PlanModel from "../../../components/home/PlanModel.astro";
 import LocationMap from "../../../components/home/LocationMap.astro";
+import WalkthroughVideo from "../../../components/home/WalkthroughVideo.astro";
 import DistanceTable from "../../../components/home/DistanceTable.astro";
 import { homeShell } from "../../../components/home/shell";
 import { homes } from "../../../data/homes";
@@ -121,6 +122,7 @@ const hasRooms = home.rooms.length > 0;
 >
   {page === "tour" && (
     <>
+      <WalkthroughVideo home={home} />
       {hasRooms && (
         <nav class="site-width hm-jump" aria-label="Rooms on this page">
           <ul class="cluster">
