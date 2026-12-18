@@ -1,0 +1,19 @@
+---
+/**
+ * The "no availability" call to action (#63): a visitor with nothing free for their
+ * dates is offered the waitlist page instead of a dead end. It links to the on-site
+ * squeeze page, which explains consent and unsubscribing before the stay form opens.
+ */
+interface Props {
+  /** Where it sits on the page; counted as the click source (data-cta). */
+  placement: string;
+  tone?: "default" | "light";
+  class?: string;
+}
+
+const { placement, tone = "default", class: className } = Astro.props;
+---
+<p class:list={["waitlist-cta", className]} data-cta={`waitlist-${placement}`}>
+  Nothing free for your dates?
+  <a class:list={["text-link", { "text-link--light": tone === "light" }]} href="/waitlist.html">Tell me when a home opens <span aria-hidden="true">→</span></a>
+</p>

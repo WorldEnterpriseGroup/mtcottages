@@ -28,7 +28,7 @@ const publicPages = [
   "/insurance-housing.html", "/family-stays.html", "/living.html", "/services.html",
   "/home-amenities.html", "/guest-services.html", "/meal-preparation.html", "/property-care.html",
   "/housekeeping.html", "/partnerships.html", "/pay-rent.html", "/privacy.html", "/residents.html",
-  "/resident-portal.html", "/maintenance.html", "/emergency-maintenance.html",
+  "/resident-portal.html", "/maintenance.html", "/emergency-maintenance.html", "/waitlist.html",
   "/marietta/index.html", "/parkersburg/index.html", "/ravenswood/index.html",
   "/grantsville/index.html", "/racine/index.html",
   ...singlePropertyPages,

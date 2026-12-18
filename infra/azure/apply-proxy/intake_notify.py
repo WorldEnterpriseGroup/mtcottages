@@ -86,6 +86,23 @@ STAFF_FACTS = (
     ("Employment", "employment"),
     ("Furnishing needs", "furnishedNeeds"),
 )
+# A waitlist entry (#63) has no stay type, household or budget answers to show.
+WAITLIST_STAFF_FACTS = (
+    ("Name", None),
+    ("Phone", "phone"),
+    ("Email", "email"),
+    ("Where", "preferredLocation"),
+    ("Home", "propertyId"),
+    ("Earliest move-in", "moveInDate"),
+    ("Length of stay", "stayLength"),
+    ("Audience", "audience"),
+)
+WAITLIST_GUEST_FACTS = (
+    ("Earliest move-in", "moveInDate"),
+    ("Length of stay", "stayLength"),
+    ("Where", "preferredLocation"),
+    ("Home", "propertyId"),
+)
 GUEST_FACTS = (
     ("Move-in", "moveInDate"),
     ("Length of stay", "duration"),
@@ -264,9 +281,13 @@ def _full_name(lead):
     return _one_line(f"{lead.get('firstName', '')} {lead.get('lastName', '')}", 120) or "A guest"
 
 
+def _is_waitlist(lead):
+    return lead.get("intent") == "waitlist"
+
+
 def _staff_facts(lead):
     facts = []
-    for label, field in STAFF_FACTS:
+    for label, field in (WAITLIST_STAFF_FACTS if _is_waitlist(lead) else STAFF_FACTS):
         value = _full_name(lead) if field is None else _fact_value(lead, field)
         if value:
             facts.append((label, value))
@@ -274,7 +295,7 @@ def _staff_facts(lead):
 
 
 def _guest_facts(lead):
-    return [(label, value) for label, field in GUEST_FACTS if (value := _fact_value(lead, field))]
+    return [(label, value) for label, field in (WAITLIST_GUEST_FACTS if _is_waitlist(lead) else GUEST_FACTS) if (value := _fact_value(lead, field))]
 
 
 def _guest_greeting_name(lead):
@@ -312,7 +333,88 @@ def _html_page(title, inner):
     )
 
 
+def _waitlist_staff_email(envelope):
+    lead = envelope["lead"]
+    name = _full_name(lead)
+    where = _home_name(lead.get("propertyId", "")) or _one_line(lead.get("preferredLocation", ""), 64)
+    move_in = _one_line(lead.get("moveInDate", ""), 10)
+    subject = _one_line(f"{_canary_prefix(envelope)}New waitlist entry: {name}, {where}, from {move_in}", 200)
+    facts = _staff_facts(lead)
+    note = _delivery_note(envelope.get("delivery"))
+    if envelope.get("canary") is True:
+        note = f"{CANARY_NOTE} {note}".strip()
+    reference = envelope["submissionId"]
+    text_lines = [
+        "A guest asked to be told when a home opens. This is a waitlist entry, not a stay inquiry:",
+        "contact them only when a home matching these details is free.",
+        "",
+        *[f"{label}: {value}" for label, value in facts],
+        "",
+        "They agreed to be contacted about this and can unsubscribe at any time. If they write to stay@mtcottages.com",
+        "or reply with unsubscribe or STOP, set do-not-contact on the lead in Dynamics and tell them it is done.",
+        note,
+        f"Reference: {reference}",
+    ]
+    inner = (
+        f'<h1 style="font-size:20px;margin:0 0 8px;color:{BRAND_RIVER_BLUE}">New waitlist entry</h1>'
+        '<p style="margin:0 0 16px">A guest asked to be told when a home opens. Contact them only when a '
+        'home matching these details is free.</p>'
+        f'{_html_table(facts)}'
+        '<p style="margin:16px 0 8px">They agreed to be contacted about this and can unsubscribe at any time. '
+        'If they write to stay@mtcottages.com or reply with unsubscribe or STOP, set do-not-contact on the lead '
+        'in Dynamics and tell them it is done.</p>'
+        f'<p style="margin:0;font-size:13px;color:#56636d">{html.escape(note)} Reference {html.escape(reference)}.</p>'
+    )
+    return subject, "\n".join(text_lines), _html_page(subject, inner)
+
+
+def _waitlist_guest_email(envelope):
+    lead = envelope["lead"]
+    name = _guest_greeting_name(lead)
+    subject = _canary_prefix(envelope) + "You are on the Mt Cottages waitlist"
+    greeting = f"Hi {name}," if name else "Hello,"
+    facts = _guest_facts(lead)
+    text_lines = [
+        greeting,
+        "",
+        "You asked to be told when a furnished Mt Cottages home opens. We have your request. "
+        "When a home that fits is free, we will email you once about it.",
+        "",
+    ]
+    if facts:
+        text_lines += ["What you sent us", *[f"{label}: {value}" for label, value in facts], ""]
+    text_lines += [
+        "To unsubscribe, reply to this email or write to stay@mtcottages.com with the word unsubscribe. "
+        "We will remove you and confirm.",
+        "",
+        "Mt Cottages",
+        SITE_URL,
+        "",
+        "You are receiving this one-time confirmation because this address was entered on our waitlist form.",
+    ]
+    facts_html = (
+        f'<h2 style="font-size:16px;margin:16px 0 4px;color:{BRAND_RIVER_BLUE}">What you sent us</h2>{_html_table(facts)}'
+        if facts else ""
+    )
+    inner = (
+        f'<p style="margin:0 0 12px">{html.escape(greeting)}</p>'
+        '<p style="margin:0 0 12px">You asked to be told when a furnished Mt Cottages home opens. We have your '
+        'request. When a home that fits is free, we will email you once about it.</p>'
+        f'{facts_html}'
+        '<p style="margin:16px 0 12px">To unsubscribe, reply to this email or write to '
+        '<a href="mailto:stay@mtcottages.com">stay@mtcottages.com</a> with the word unsubscribe. '
+        'We will remove you and confirm.</p>'
+        f'<p style="margin:0;color:{BRAND_RIVER_BLUE}"><strong>Mt Cottages</strong><br>'
+        f'<a href="{SITE_URL}" style="color:{BRAND_RIVER_BLUE}">mtcottages.com</a></p>'
+        '<p style="margin:16px 0 0;font-size:12px;color:#56636d">You are receiving this one-time '
+        'confirmation because this address was entered on our waitlist form.</p>'
+    )
+    return subject, "\n".join(text_lines), _html_page(subject, inner)
+
+
 def staff_email(envelope):
+    if _is_waitlist(envelope["lead"]):
+        return _waitlist_staff_email(envelope)
     lead = envelope["lead"]
     name = _full_name(lead)
     where = _home_name(lead.get("propertyId", "")) or _one_line(lead.get("preferredLocation", ""), 64)
@@ -352,6 +454,8 @@ def staff_email(envelope):
 
 
 def guest_email(envelope):
+    if _is_waitlist(envelope["lead"]):
+        return _waitlist_guest_email(envelope)
     lead = envelope["lead"]
     name = _guest_greeting_name(lead)
     promise = response_promise()
@@ -410,13 +514,14 @@ def guest_email(envelope):
 
 def teams_card(envelope):
     lead = envelope["lead"]
+    waitlist = _is_waitlist(lead)
     facts = [{"title": label, "value": value} for label, value in _staff_facts(lead)]
-    message = str(lead.get("message", "")).strip()[:1000]
+    message = "" if waitlist else str(lead.get("message", "")).strip()[:1000]
     body = [
         {"type": "TextBlock", "size": "Large", "weight": "Bolder", "wrap": True,
-         "text": f"{_canary_prefix(envelope)}New stay inquiry: {_full_name(lead)}"},
+         "text": f"{_canary_prefix(envelope)}{'New waitlist entry' if waitlist else 'New stay inquiry'}: {_full_name(lead)}"},
         {"type": "TextBlock", "wrap": True, "isSubtle": True,
-         "text": (CANARY_NOTE + " " if envelope.get("canary") is True else "Contact within 1 minute. ")
+         "text": (CANARY_NOTE + " " if envelope.get("canary") is True else "Contact when a matching home opens. " if waitlist else "Contact within 1 minute. ")
          + _delivery_note(envelope.get("delivery"))},
         {"type": "FactSet", "facts": facts},
     ]

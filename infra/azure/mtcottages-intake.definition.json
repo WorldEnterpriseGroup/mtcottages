@@ -52,7 +52,9 @@
             "submissionId": {"type": "string"},
             "audience": {"type": "string"},
             "stayLength": {"type": "string"},
-            "attribution": {"type": "string"}
+            "attribution": {"type": "string"},
+            "intent": {"type": "string"},
+            "waitlistConsent": {"type": "string"}
           },
           "required": ["firstName", "lastName", "email", "phone", "stayType", "preferredLocation", "moveInDate", "duration", "occupants", "message", "termsAccepted"]
         }
@@ -197,7 +199,7 @@
                   "msdyn_gdproptout": false,
                   "new_goals": "@triggerBody()?['message']",
                   "ownerid@odata.bind": "@{concat('/teams(', first(body('Find_MtCottages_Owner_Team')?['value'])?['teamid'], ')')}",
-                  "subject": "@{concat('Mt Cottages — ', triggerBody()?['stayType'], ' — ', triggerBody()?['preferredLocation'], ' — ', triggerBody()?['firstName'], ' ', triggerBody()?['lastName'])}",
+                  "subject": "@{concat(if(equals(triggerBody()?['intent'], 'waitlist'), 'Mt Cottages WAITLIST — ', concat('Mt Cottages — ', triggerBody()?['stayType'], ' — ')), triggerBody()?['preferredLocation'], ' — ', triggerBody()?['firstName'], ' ', triggerBody()?['lastName'])}",
                   "telephone1": "@triggerBody()?['phone']"
                 }
               }
