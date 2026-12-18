@@ -83,7 +83,7 @@ validate:
 # image tag matches @playwright/test in e2e/package.json, so its browsers fit.
 site-check:
   stage: preflight
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   # A cold build re-encodes ~370 photos and can take most of an hour on its own;
@@ -243,7 +243,7 @@ e2e:site-live:
   variables:
     # Matches @playwright/test in e2e/package.json, so its browsers fit.
     # renovate: datasource=docker depName=harbor.focuscell.org/mcr-proxy/playwright
-    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
     # One Pod runs the whole suite, the Lighthouse gate and the stay edge smoke. The
     # template's default Pod is 1 CPU and Playwright's default workers count the node's
     # CPUs, so the first run (pipeline 197696) was killed at 2400 s with no test failing.
@@ -353,7 +353,7 @@ synthetic:inquiry:
   stage: preflight
   interruptible: true
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   timeout: 20m
   needs:
     - job: synthetic:deps
@@ -471,7 +471,7 @@ smoke:apply-proxy:
   extends: .apply-proxy:deploy-rules
   stage: smoke
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   needs:
     - job: deploy:apply-proxy
       artifacts: false
@@ -501,7 +501,7 @@ smoke:apply-proxy:
 probe:turnstile-age:
   stage: smoke
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   needs: []
   interruptible: true
   allow_failure: true
@@ -797,7 +797,7 @@ canary:intake:
 # token, masked). See docs/marketing/roadmap.md.
 
 # Node (not Python) since the renderer is TypeScript-ported; the playwright mirror already carries node.
-.roadmap:image: &roadmap_image "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+.roadmap:image: &roadmap_image "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
 
 roadmap:test:
   stage: preflight
