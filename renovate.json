@@ -33,6 +33,13 @@
   ],
   "packageRules": [
     {
+      "description": "synthetic:deps must stay on the python 3.12 image that matches the Playwright noble image's python3: pip evaluates requirements.txt markers against the running interpreter, so a newer image resolves azure-functions 2.x (Python >= 3.13), which 3.12 cannot install (!137). Matched by current value so the test and roadmap python images still update.",
+      "matchManagers": ["gitlabci"],
+      "matchDatasources": ["docker"],
+      "matchCurrentValue": "/^3\\.12-slim$/",
+      "enabled": false
+    },
+    {
       "description": "The Playwright image tag must match @playwright/test in e2e/package.json, or the bundled browsers do not fit the test runner. Bump the npm package and every image (site-check, e2e:site-live E2E_IMAGE, smoke:apply-proxy) in one MR.",
       "matchPackageNames": [
         "@playwright/test",
