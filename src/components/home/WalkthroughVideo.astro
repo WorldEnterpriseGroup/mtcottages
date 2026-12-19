@@ -1,0 +1,33 @@
+---
+// Lazy self-hosted walkthrough (WorldEnterpriseGroup/mtcottages#80). preload="none" means
+// no video bytes load until the reader presses play; the poster and captions are
+// required by scripts/lib/walkthrough.mjs. Renders nothing for a home with no footage.
+import type { HomeMicrosite } from "../../data/homes/types";
+
+interface Props { home: HomeMicrosite }
+const { home } = Astro.props as Props;
+const w = home.walkthrough;
+const type = w?.src.toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4";
+---
+{w && (
+  <section class="section" id="walkthrough" aria-labelledby="walkthrough-title">
+    <div class="site-width">
+      <div class="section-heading reveal">
+        <div><p class="eyebrow">Walkthrough</p><h2 id="walkthrough-title">A real walk through {home.name}.</h2></div>
+      </div>
+      <figure class="walkthrough">
+        <video controls preload="none" playsinline poster={w.poster} aria-describedby="walkthrough-desc">
+          <source src={w.src} type={type} />
+          <track kind="captions" src={w.captions} srclang="en" label="English" default />
+          <p>Your browser cannot play this video. {w.description}</p>
+        </video>
+        <figcaption id="walkthrough-desc">{w.description} Filmed on site, about {w.durationSeconds} seconds, with captions.</figcaption>
+      </figure>
+    </div>
+  </section>
+)}
+<style>
+  .walkthrough { margin: 0; }
+  .walkthrough video { width: 100%; height: auto; aspect-ratio: 16 / 9; background: #000; }
+  .walkthrough figcaption { margin-top: 0.75rem; }
+</style>

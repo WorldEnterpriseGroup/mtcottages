@@ -353,7 +353,7 @@
   /* The sticky inquiry bar is about 58px tall at this width; focus scrolls clear of it (2.4.11). */
   html { scroll-padding-block-end: 5rem; }
   /* Sticky, not fixed: the bar keeps its own place at the end of the page, so it never hides the last content, and it clears the home indicator. */
-  .mobile-action { position: sticky; z-index: 8; inset-block-end: 0; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem max(.75rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); background: color-mix(in srgb, var(--forest) 95%, transparent); color: white; box-shadow: 0 -.5rem 2rem rgb(18 37 34 / .14); }
+  .mobile-action { position: sticky; z-index: 8; inset-block-end: 0; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem max(.75rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) max(.75rem, env(safe-area-inset-left)); background: color-mix(in srgb, var(--forest) 95%, transparent); color: white; box-shadow: 0 -.5rem 2rem color-mix(in srgb, var(--charcoal) 14%, transparent); }
   .mobile-action span { display: grid; }
   .mobile-action strong { font-size: .76rem; }
   .mobile-action small { color: rgb(255 255 255 / .7); font-size: .66rem; }

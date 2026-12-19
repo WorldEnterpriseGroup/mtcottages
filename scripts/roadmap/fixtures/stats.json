@@ -1,0 +1,50 @@
+{
+  "range": {
+    "start": "2026-12-05",
+    "end": "2026-12-11"
+  },
+  "truncated": false,
+  "totals": {
+    "pageview": 412,
+    "cta_click": 37,
+    "form_view": 30,
+    "form_start": 14,
+    "form_submit": 6
+  },
+  "rates": {
+    "cta_per_pageview": 0.0898,
+    "start_per_view": 0.4667,
+    "submit_per_view": 0.2
+  },
+  "daily": [],
+  "pages": [],
+  "ctas": [],
+  "cta_homes": [],
+  "cta_audiences": [],
+  "referrers": [],
+  "funnel_by_home": [],
+  "funnel_by_audience": [
+    {
+      "key": "healthcare",
+      "form_view": 18,
+      "form_start": 9,
+      "form_submit": 4,
+      "submit_rate": 0.2222
+    },
+    {
+      "key": "travel-nurse",
+      "form_view": 9,
+      "form_start": 4,
+      "form_submit": 2,
+      "submit_rate": 0.2222
+    },
+    {
+      "key": "(none)",
+      "form_view": 3,
+      "form_start": 1,
+      "form_submit": 0,
+      "submit_rate": 0
+    }
+  ],
+  "test_traffic": {}
+}

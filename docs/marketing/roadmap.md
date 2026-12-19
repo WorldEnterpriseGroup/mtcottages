@@ -9,7 +9,7 @@ Anyone with access to this GitLab project can open it. It is not on the public s
 
 ## How it is built
 
-- `scripts/roadmap/render_roadmap.py` (Python standard library only) reads the open issues of this project and the open epics labelled `mtc-growth` in the WorldEnterpriseGroup group, and writes `roadmap/index.html`.
+- `scripts/roadmap/render_roadmap.mjs` (TypeScript-era Node ES module, no dependencies) reads the open issues of this project and the open epics labelled `mtc-growth` in the WorldEnterpriseGroup group, and writes `roadmap/index.html`.
 - The CI job `roadmap` runs it on every push to `main` and on a daily pipeline schedule ("growth roadmap daily refresh"). Run the schedule by hand from **Build → Pipeline schedules** to refresh it at once.
 - `roadmap:test` runs the unit tests and an offline render from `scripts/roadmap/fixtures/` on merge requests that touch the renderer.
 - The live job reads the API with `ROADMAP_API_TOKEN`, a masked CI variable holding a `read_api` project access token named `roadmap-reader` (Reporter). It only reads. The token expires after one year. To rotate it, create a new token with the same name and scope, and replace the variable with `glab variable update`.
