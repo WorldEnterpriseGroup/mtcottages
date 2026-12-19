@@ -330,11 +330,11 @@ synthetic:deps:
   extends: .apply-proxy:verify-rules
   stage: preflight
   interruptible: true
-  # Pinned to the Playwright image's interpreter (no renovate comment on purpose): pip
+  # Pinned to the Playwright image's interpreter (renovate.json disables updates for this 3.12-slim pin): pip
   # evaluates requirements.txt environment markers against the running python, not
   # --python-version, so a newer image resolves azure-functions 2.x (Python >= 3.13),
   # which the 3.12 interpreter in the Playwright noble image cannot install.
-  image: "harbor.focuscell.org/dockerhub-proxy/library/python:3.15-slim"
+  image: "harbor.focuscell.org/dockerhub-proxy/library/python:3.12-slim"
   variables:
     # python3 in the Playwright noble image; synthetic:inquiry fails loudly if it changes.
     SYNTHETIC_PYTHON_VERSION: "3.12"
