@@ -20,6 +20,13 @@ PROXY_HTML = ROOT / "infra" / "azure" / "apply-proxy" / "index.html"
 LOGIC_APP = ROOT / "infra" / "azure" / "mtcottages-intake.definition.json"
 FUNCTION_APP = ROOT / "infra" / "azure" / "apply-proxy" / "function_app.py"
 FIELD_TAGS = {"input", "select", "textarea"}
+VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+# Waitlist mode (#63): the same form with every `data-inquiry-only` control hidden and
+# disabled. What is left must stay inside the Logic App schema, include the consent
+# box, and never include a sensitive or free-text field.
+WAITLIST_REQUIRED = {"firstName", "lastName", "email", "preferredLocation", "moveInDate", "waitlistConsent", "intent"}
+WAITLIST_SENSITIVE = {"employment", "monthlyBudget", "furnishedNeeds", "pets", "screeningConsent", "message", "homeSize"}
 
 EXPECTED_SELECTS = {
     "duration": ["", "One to three months", "Three to twelve months", "A year or more", "Flexible / not sure"],
@@ -28,6 +35,8 @@ EXPECTED_SELECTS = {
     "homeSize": ["", "Studio or one-bedroom", "Two-bedroom", "Three-bedroom", "Four-bedroom", "Open to options"],
     "stayType": ["", "Travel or healthcare assignment", "Work or relocation", "Insurance housing", "Family or furnished stay", "Research or fellowship", "Personal transition", "Something else"],
     "pets": ["", "No pets", "Yes — I’ll share details below", "Prefer to discuss"],
+    "audience": ["", "Traveling nurse or healthcare worker", "Work or project crew", "Insurance-placed household", "Family or relocating household", "Student, researcher or fellow", "Something else"],
+    "stayLength": ["", "Under a month", "1 to 3 months", "3 to 6 months", "6 to 12 months", "12 months or more"],
 }
 
 
@@ -41,6 +50,7 @@ class ApplicationFormExtractor(HTMLParser):
         self._current_select_name = None
         self._current_option_value = None
         self._current_option_text = None
+        self._stack = []  # (tag, is data-inquiry-only) for every open non-void element in the form
 
     @property
     def in_target_form(self):
@@ -55,12 +65,16 @@ class ApplicationFormExtractor(HTMLParser):
             return
         if not self.in_target_form:
             return
+        marked = "data-inquiry-only" in attrs_dict
+        inquiry_only = marked or any(flag for _, flag in self._stack)
+        if tag not in VOID_TAGS:
+            self._stack.append((tag, marked))
         if tag in FIELD_TAGS:
             name = attrs_dict.get("name")
             if name is None:
                 return
             field_type = attrs_dict.get("type", "text") if tag == "input" else tag
-            self.fields.append({"tag": tag, "name": name, "type": field_type, "required": "required" in attrs_dict})
+            self.fields.append({"tag": tag, "name": name, "type": field_type, "required": "required" in attrs_dict, "inquiry_only": inquiry_only})
             if tag == "select":
                 self._current_select_name = name
                 self.select_options[name] = []
@@ -79,6 +93,10 @@ class ApplicationFormExtractor(HTMLParser):
             return
         if not self.in_target_form:
             return
+        for position in range(len(self._stack) - 1, -1, -1):
+            if self._stack[position][0] == tag:
+                del self._stack[position:]
+                break
         if tag == "select":
             self._current_select_name = None
         elif tag == "option" and self._current_option_text is not None:
@@ -122,14 +140,35 @@ def function_required_fields(path: Path) -> set:
     raise ValueError("REQUIRED_FIELDS not found")
 
 
-def extract(path: Path) -> ApplicationFormExtractor:
+def extract_text(text: str, label: str = "form") -> ApplicationFormExtractor:
     parser = ApplicationFormExtractor()
-    parser.feed(path.read_text(encoding="utf-8"))
+    parser.feed(text)
     if parser.target_form_depth is not None:
-        raise SystemExit(f"{path}: [data-application-form] element was never closed")
+        raise SystemExit(f"{label}: [data-application-form] element was never closed")
     if not parser.fields:
-        raise SystemExit(f"{path}: no [data-application-form] element found")
+        raise SystemExit(f"{label}: no [data-application-form] element found")
     return parser
+
+
+def extract(path: Path) -> ApplicationFormExtractor:
+    return extract_text(path.read_text(encoding="utf-8"), str(path))
+
+
+def waitlist_errors(form: ApplicationFormExtractor, properties: dict) -> list:
+    """Problems with the waitlist mode of the stay form (the fields left after data-inquiry-only ones are dropped)."""
+    shown = [field for field in form.fields if not field["inquiry_only"]]
+    names = {field["name"] for field in shown}
+    errors = []
+    for name in sorted(names - set(properties)):
+        errors.append(f"waitlist field '{name}' is not in the Logic App schema")
+    for name in sorted(names & WAITLIST_SENSITIVE):
+        errors.append(f"waitlist mode shows sensitive field '{name}'; mark it data-inquiry-only")
+    for field in shown:
+        if field["tag"] == "textarea":
+            errors.append(f"waitlist mode has a free-text field '{field['name']}'; mark it data-inquiry-only")
+    for name in sorted(WAITLIST_REQUIRED - names):
+        errors.append(f"waitlist mode is missing '{name}'")
+    return errors
 
 
 def main() -> int:
@@ -190,6 +229,7 @@ def main() -> int:
         rejected = [option for option in options if option and option not in server_choices[name]]
         if rejected:
             errors.append(f"select '{name}' offers options the function rejects: {rejected}")
+    errors.extend(waitlist_errors(form, properties))
 
     if errors:
         print("Canonical stay application contract FAILED:\n", file=sys.stderr)

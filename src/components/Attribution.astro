@@ -1,0 +1,27 @@
+---
+// Campaign attribution (WorldEnterpriseGroup/mtcottages#40, docs/marketing/utm.md).
+// A visitor who lands here from a listing site, Google Business Profile or a flyer
+// carries utm_* parameters. The stay form lives on another host, so this copies
+// those parameters (and only those, as short slugs) onto every link to it. Nothing
+// is stored in the browser.
+---
+
+<script>
+  const STAY_HOST = "stay.mtcottages.com";
+  const KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"];
+  const SLUG = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+  const landed = new URLSearchParams(location.search);
+  const carried = KEYS.map((key) => [key, (landed.get(key) ?? "").trim().toLowerCase()] as const).filter(([, value]) => SLUG.test(value));
+  if (carried.length) {
+    for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+      try {
+        const url = new URL(link.href, location.href);
+        if (url.hostname !== STAY_HOST) continue;
+        for (const [key, value] of carried) url.searchParams.set(key, value);
+        link.href = url.href;
+      } catch {
+        // A link the browser cannot parse is left as it is.
+      }
+    }
+  }
+</script>

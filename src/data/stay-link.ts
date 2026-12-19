@@ -58,18 +58,21 @@ export interface StayContext {
   town?: StayTown;
   /** Pathname of the page the link sits on; becomes the `src` slug. */
   page?: string;
+  /** "waitlist" opens the short "tell me when a home opens" form (#63) instead of the inquiry form. */
+  intent?: "waitlist";
 }
 
 /**
  * The one way to link to the stay form. Only allow-listed values are written, in a
- * fixed order (property, audience, location, src), so every CTA on a page about a
+ * fixed order (property, audience, location, intent, src), so every CTA on a page about a
  * home or an audience carries that context to the form.
  */
-export const stayLink = ({ home, audience, town, page }: StayContext = {}): string => {
+export const stayLink = ({ home, audience, town, page, intent }: StayContext = {}): string => {
   const params = new URLSearchParams();
   if (isHomeId(home)) params.set("property", home);
   if (isAudience(audience)) params.set("audience", audience);
   if (!isHomeId(home) && town && (stayTowns as readonly string[]).includes(town)) params.set("location", town);
+  if (intent === "waitlist") params.set("intent", "waitlist");
   if (page !== undefined) params.set("src", pageSlug(page));
   const query = params.toString();
   return query ? `${stayApplicationUrl}?${query}` : stayApplicationUrl;

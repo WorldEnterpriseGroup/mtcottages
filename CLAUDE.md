@@ -9,7 +9,7 @@ Product: Mt Cottages guest site; unit: WorldEnterpriseGroup, WEG portfolio.
 - CI builds, never build locally. `site-check` runs `npm run check`, `npm run build`, browser tests, address and claim checks, and Lighthouse.
 - The repository declares `npm run preview` and `npm run test:e2e` for preview and E2E work.
 - `main` does not deploy. The public site and the Azure Function deployment use `gh-pages` pipelines.
-- Main stays green by design (#96). A `main` pipeline is healthy when `verify:main-publish` passes: it fails only when mtcottages.com does not serve the current gh-pages head. When `main` holds commits `gh-pages` lacks, it passes, reuses the open `Publish: main into gh-pages` MR, or warns with the unpublished commits. Agents never merge into `gh-pages`; a person merges the publish MR (merge commit, not squash). Read `scripts/check-main-publish.py`; tests are in `scripts/tests/test_main_publish_gate.py`.
+- Main stays green by design (#96). A `main` pipeline is healthy when `verify:main-publish` passes: it fails only when mtcottages.com does not serve the current gh-pages head. When `main` holds commits `gh-pages` lacks, it passes, reuses the open `Publish: main into gh-pages` MR (source `main`, or `publish/main-into-gh-pages` built by `scripts/make-publish-branch.sh` when main and gh-pages conflict; never open it from main then), or warns with the unpublished commits. Agents never merge into `gh-pages`; a person merges the publish MR (merge commit, not squash). Read `scripts/check-main-publish.py`; tests are in `scripts/tests/test_main_publish_gate.py`.
 - The `gh-pages` gate, `verify:site-live`, runs only on `gh-pages`, where it proves the publish.
 
 ## Layout and traps

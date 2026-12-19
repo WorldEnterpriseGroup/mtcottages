@@ -222,8 +222,16 @@ site-live-watch:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $SITE_LIVE_WATCH == "1"'
   timeout: 15 minutes
+  # The check needs commits and scripts/, not the photos. A full clone (about
+  # 160 MB) timed this job out whenever git was slow, with the site healthy.
+  variables:
+    GIT_DEPTH: "1"
+    GIT_CHECKOUT: "false"
+    GIT_FETCH_EXTRA_FLAGS: "--prune --quiet --filter=blob:none"
   script:
-    - git fetch --no-tags origin gh-pages
+    - git sparse-checkout set scripts
+    - git checkout --quiet "$CI_COMMIT_SHA"
+    - git fetch --no-tags --filter=blob:none origin gh-pages
     - python3 -I scripts/check-live-build.py --expect "$(git rev-parse FETCH_HEAD)" --deploy-ref gh-pages --timeout 600 --interval 60
 
 # Live browser suite after each gh-pages publish (#97; it ran on GitHub Actions

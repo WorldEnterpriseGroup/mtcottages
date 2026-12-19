@@ -37,6 +37,7 @@ from collections import namedtuple
 HERE = pathlib.Path(__file__).resolve().parent
 PUBLISH_TITLE = "Publish: main into gh-pages"
 SOURCE = "main"
+PUBLISH_BRANCH = "publish/main-into-gh-pages"  # main merged with gh-pages, conflicts resolved (#103)
 TARGET = "gh-pages"
 DEADLINE_SECONDS = 5100  # a gh-pages deploy takes ~25 min plus a queue; nothing waits on main
 POLL_SECONDS = 60
@@ -66,7 +67,7 @@ def find_publish_mr(mrs):
     for item in mrs:
         if (
             item.get("state") == "opened"
-            and item.get("source_branch") == SOURCE
+            and item.get("source_branch") in (SOURCE, PUBLISH_BRANCH)
             and item.get("target_branch") == TARGET
         ):
             return item
@@ -93,7 +94,9 @@ def decide(main_ahead, site_ok, open_mr, can_open_mr, unpublished=()):
         "warn",
         "WARNING: main holds commits gh-pages lacks and no publish MR is open. "
         "This job has no token to open one; open '" + PUBLISH_TITLE + "' (merge commit, not "
-        "squash) from main into gh-pages.\nUnpublished commits:\n" + lines,
+        "squash) into gh-pages: from main when they merge cleanly, otherwise from "
+        "the branch " + PUBLISH_BRANCH + " that scripts/make-publish-branch.sh builds "
+        "(main merged with gh-pages, conflicts resolved there; never from main itself).\nUnpublished commits:\n" + lines,
     )
 
 
@@ -101,7 +104,7 @@ def list_open_mrs(api, project_id, job_token, opener=urllib.request.urlopen):
     """Open MRs from main to gh-pages, read with the CI job token (never printed)."""
     url = (
         f"{api}/projects/{project_id}/merge_requests"
-        f"?state=opened&source_branch={SOURCE}&target_branch={TARGET}&per_page=20"
+        f"?state=opened&target_branch={TARGET}&per_page=50"
     )
     request = urllib.request.Request(url, headers={"JOB-TOKEN": job_token, "Accept": "application/json"})
     with opener(request, timeout=20) as response:
