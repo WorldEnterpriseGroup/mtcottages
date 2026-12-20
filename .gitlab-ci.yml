@@ -83,7 +83,7 @@ validate:
 # image tag matches @playwright/test in e2e/package.json, so its browsers fit.
 site-check:
   stage: preflight
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
   # A cold build re-encodes ~370 photos and can take most of an hour on its own;
@@ -243,7 +243,7 @@ e2e:site-live:
   variables:
     # Matches @playwright/test in e2e/package.json, so its browsers fit.
     # renovate: datasource=docker depName=harbor.focuscell.org/mcr-proxy/playwright
-    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+    E2E_IMAGE: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
     # One Pod runs the whole suite, the Lighthouse gate and the stay edge smoke. The
     # template's default Pod is 1 CPU and Playwright's default workers count the node's
     # CPUs, so the first run (pipeline 197696) was killed at 2400 s with no test failing.
@@ -323,37 +323,47 @@ test:apply-proxy:
 # The Logic App is a stub on the same host, so nothing reaches Dynamics 365 or
 # a guest. Any non-2xx from /api/apply fails the job, and deploy:apply-proxy
 # needs it, so a proxy that refuses real inquiries is never published.
-# The Playwright image's python3 has no pip and the job runs without root, so
-# the Function's dependencies are installed here, for that interpreter's
-# version, and handed over as an artifact.
+# The Playwright image (since v1.66) ships no python3 and the job runs without root
+# (no apt), so this job installs the Function's dependencies and also hands over
+# the interpreter itself (synthetic-python/, with the libssl it was built against)
+# as an artifact; synthetic:inquiry puts it on PATH.
 synthetic:deps:
   extends: .apply-proxy:verify-rules
   stage: preflight
   interruptible: true
-  # Pinned to the Playwright image's interpreter (renovate.json disables updates for this 3.12-slim pin): pip
+  # Pinned to 3.12 (renovate.json disables updates for this 3.12-slim pin): pip
   # evaluates requirements.txt environment markers against the running python, not
   # --python-version, so a newer image resolves azure-functions 2.x (Python >= 3.13),
-  # which the 3.12 interpreter in the Playwright noble image cannot install.
+  # which the 3.12 interpreter handed to synthetic:inquiry cannot install.
   image: "harbor.focuscell.org/dockerhub-proxy/library/python:3.12-slim"
   variables:
-    # python3 in the Playwright noble image; synthetic:inquiry fails loudly if it changes.
+    # The interpreter copied to synthetic-python/ below; synthetic:inquiry fails loudly if it differs.
     SYNTHETIC_PYTHON_VERSION: "3.12"
   script:
     - >-
       python3 -m pip install --disable-pip-version-check --no-input --quiet
       --target synthetic-deps --python-version "$SYNTHETIC_PYTHON_VERSION" --only-binary=:all:
       -r infra/azure/apply-proxy/requirements.txt
+    # A relocatable copy of this interpreter: python finds its stdlib relative to bin/,
+    # libpython and libssl travel in lib/ (LD_LIBRARY_PATH in synthetic:inquiry).
+    - mkdir -p synthetic-python/bin synthetic-python/lib
+    - cp -a "/usr/local/bin/python$SYNTHETIC_PYTHON_VERSION" synthetic-python/bin/
+    - ln -s "python$SYNTHETIC_PYTHON_VERSION" synthetic-python/bin/python3
+    - cp -a /usr/local/lib/libpython*.so* /usr/lib/x86_64-linux-gnu/libssl.so.3 /usr/lib/x86_64-linux-gnu/libcrypto.so.3 synthetic-python/lib/
+    - cp -a "/usr/local/lib/python$SYNTHETIC_PYTHON_VERSION" synthetic-python/lib/
+    - rm -rf synthetic-python/lib/python*/site-packages synthetic-python/lib/python*/test synthetic-python/lib/python*/idlelib synthetic-python/lib/python*/ensurepip
   artifacts:
     expire_in: 1 day
     paths:
       - synthetic-deps/
+      - synthetic-python/
 
 synthetic:inquiry:
   extends: .apply-proxy:verify-rules
   stage: preflight
   interruptible: true
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   timeout: 20m
   needs:
     - job: synthetic:deps
@@ -379,6 +389,7 @@ synthetic:inquiry:
     PYTHONDONTWRITEBYTECODE: "1"
   script:
     - set -eu
+    - export PATH="$PWD/synthetic-python/bin:$PATH" LD_LIBRARY_PATH="$PWD/synthetic-python/lib"
     - |
       actual="$(python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
       if [ "$actual" != "3.12" ]; then
@@ -471,7 +482,7 @@ smoke:apply-proxy:
   extends: .apply-proxy:deploy-rules
   stage: smoke
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   needs:
     - job: deploy:apply-proxy
       artifacts: false
@@ -501,7 +512,7 @@ smoke:apply-proxy:
 probe:turnstile-age:
   stage: smoke
   # renovate: datasource=docker depName=playwright registryUrl=https://mcr.microsoft.com
-  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+  image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   needs: []
   interruptible: true
   allow_failure: true
@@ -797,7 +808,7 @@ canary:intake:
 # token, masked). See docs/marketing/roadmap.md.
 
 # Node (not Python) since the renderer is TypeScript-ported; the playwright mirror already carries node.
-.roadmap:image: &roadmap_image "harbor.focuscell.org/mcr-proxy/playwright:v1.65.2-noble"
+.roadmap:image: &roadmap_image "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
 
 roadmap:test:
   stage: preflight
