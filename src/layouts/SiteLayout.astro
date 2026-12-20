@@ -4,6 +4,7 @@ import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteLightbox from "../components/SiteLightbox.astro";
 import Analytics from "../components/Analytics.astro";
+import Attribution from "../components/Attribution.astro";
 import { checkDatesLabel, homeName, isAudience, isHomeId, stayLink, type StayTown } from "../data/stay-link";
 import { breadcrumbSchema, businessSchema, type Crumb, type SchemaNode } from "../data/schema";
 import type { ImageMetadata } from "astro";
@@ -105,5 +106,6 @@ if (searchConsoleToken && !/^[A-Za-z0-9_-]{20,100}$/.test(searchConsoleToken)) {
     <SiteFooter stay={stay} />
     <SiteLightbox />
     <Analytics />
+    <Attribution />
   </body>
 </html>

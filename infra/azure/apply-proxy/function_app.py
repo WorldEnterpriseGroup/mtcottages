@@ -97,7 +97,8 @@ ALLOWED_FIELDS = {
     "firstName", "lastName", "email", "phone", "moveInDate", "duration", "occupants",
     "preferredLocation", "homeSize", "stayType", "pets", "employment", "monthlyBudget",
     "furnishedNeeds", "message", "screeningConsent", "termsAccepted", "website", "sourceUrl",
-    "propertyId", "submissionId",
+    "propertyId", "submissionId", "audience", "stayLength", "attribution",
+    "intent", "waitlistConsent",
 }
 FIELD_LIMITS = {
     "firstName": 100,
@@ -121,7 +122,37 @@ FIELD_LIMITS = {
     "propertyId": 64,
     "furnishedNeeds": 1000,
     "submissionId": 36,
+    "audience": 64,
+    "stayLength": 64,
+    "attribution": 450,
+    "intent": 16,
+    "waitlistConsent": 10,
 }
+# Waitlist, "tell me when a home opens" (WorldEnterpriseGroup/mtcottages#63). The same
+# stay form, proxy and Logic App carry it; `intent=waitlist` selects a short entry
+# with its own required set and an allow-list that excludes every sensitive or
+# free-text field (no pets, budget, employer, needs, screening or message).
+WAITLIST_INTENT = "waitlist"
+WAITLIST_REQUIRED_FIELDS = ("firstName", "lastName", "email", "preferredLocation", "moveInDate")
+WAITLIST_FIELDS = frozenset(WAITLIST_REQUIRED_FIELDS) | {
+    "phone", "audience", "stayLength", "intent", "waitlistConsent",
+    "website", "sourceUrl", "propertyId", "submissionId", "attribution",
+}
+# The Logic App trigger requires these; a waitlist entry has no such answers, so the
+# proxy sends neutral placeholders and the lead subject says it is a waitlist entry.
+WAITLIST_CONTRACT_DEFAULTS = {
+    "phone": "",
+    "stayType": "Something else",
+    "duration": "Flexible / not sure",
+    "occupants": "1",
+    "message": "Waitlist request: tell me when a home opens.",
+    "termsAccepted": "yes",
+}
+WAITLIST_CONSENT_MESSAGE = "Please confirm you want to hear from Mt Cottages when a home opens"
+# Campaign attribution (#40, docs/marketing/utm.md): the only keys, in this order,
+# that may ride in the `attribution` field. Values are short slugs, never free text.
+ATTRIBUTION_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "src")
+ATTRIBUTION_VALUE_PATTERN = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 CHOICE_FIELDS = {
     "duration": frozenset({
         "One to three months", "Three to twelve months", "A year or more", "Flexible / not sure",
@@ -139,6 +170,11 @@ CHOICE_FIELDS = {
         "Family or furnished stay", "Research or fellowship", "Personal transition", "Something else",
     }),
     "pets": frozenset({"No pets", "Yes — I’ll share details below", "Prefer to discuss"}),
+    # Optional, non-identifying (WorldEnterpriseGroup/mtcottages#31): who is asking
+    # and for how long, so replies are faster and hubs can be measured.
+    "audience": frozenset({"Traveling nurse or healthcare worker", "Work or project crew", "Insurance-placed household", "Family or relocating household", "Student, researcher or fellow", "Something else"}),
+    "stayLength": frozenset({"Under a month", "1 to 3 months", "3 to 6 months", "6 to 12 months", "12 months or more"}),
+    "intent": frozenset({"waitlist"}),
 }
 # The short first step (#77): who, how to reach them, where and when. Everything
 # else on the form is optional and checked only when the guest fills it in.
@@ -554,11 +590,18 @@ def _validate_submission(payload):
         return "Invalid submission"
     if _text_value(payload, "website"):
         return "Invalid submission"
-    if any(not _text_value(payload, field) for field in REQUIRED_FIELDS):
+    intent = _text_value(payload, "intent")
+    if intent and intent not in CHOICE_FIELDS["intent"]:
+        return "Please choose a valid option"
+    waitlist = intent == WAITLIST_INTENT
+    required = WAITLIST_REQUIRED_FIELDS if waitlist else REQUIRED_FIELDS
+    if any(not _text_value(payload, field) for field in required):
         return "Please complete the required fields"
 
-    terms_accepted = _text_value(payload, "termsAccepted").lower()
-    if terms_accepted not in VALID_BOOLEAN_VALUES:
+    if waitlist:
+        if _text_value(payload, "waitlistConsent").lower() not in VALID_BOOLEAN_VALUES:
+            return WAITLIST_CONSENT_MESSAGE
+    elif _text_value(payload, "termsAccepted").lower() not in VALID_BOOLEAN_VALUES:
         return "Please confirm the application information"
     screening_consent = _text_value(payload, "screeningConsent").lower()
     if screening_consent and screening_consent not in VALID_BOOLEAN_VALUES:
@@ -573,7 +616,7 @@ def _validate_submission(payload):
     if len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         return "Please provide a valid email"
     phone = _text_value(payload, "phone")
-    if not re.fullmatch(r"[0-9+().\-\s]{7,30}", phone):
+    if (phone or not waitlist) and not re.fullmatch(r"[0-9+().\-\s]{7,30}", phone):
         return "Please provide a valid phone number"
 
     move_in_date = payload.get("moveInDate", "")
@@ -587,7 +630,7 @@ def _validate_submission(payload):
         return "Please provide a valid move-in date"
 
     occupants = _text_value(payload, "occupants")
-    if occupants and (not re.fullmatch(r"\d{1,2}", occupants) or not 1 <= int(occupants) <= 20):
+    if not waitlist and occupants and (not re.fullmatch(r"\d{1,2}", occupants) or not 1 <= int(occupants) <= 20):
         return "Please provide a valid occupant count"
     submission_id = _text_value(payload, "submissionId")
     if submission_id and not SUBMISSION_ID_PATTERN.fullmatch(submission_id.lower()):
@@ -623,15 +666,39 @@ def _privacy_safe_source_url(value):
     return f"{safe_origin}{path}"[:FIELD_LIMITS["sourceUrl"]]
 
 
+def _clean_attribution(value):
+    """Rebuild the attribution query string from allow-listed keys and slug values."""
+    if not isinstance(value, str) or not value.strip():
+        return ""
+    try:
+        parsed = urllib.parse.parse_qs(value.strip()[:FIELD_LIMITS["attribution"]], max_num_fields=20)
+    except ValueError:
+        return ""
+    kept = []
+    for key in ATTRIBUTION_KEYS:
+        candidate = (parsed.get(key) or [""])[0].strip().lower()
+        if ATTRIBUTION_VALUE_PATTERN.fullmatch(candidate):
+            kept.append(f"{key}={candidate}")
+    return "&".join(kept)
+
+
 def _outbound_payload(payload):
+    waitlist = _text_value(payload, "intent") == WAITLIST_INTENT
     outbound = {}
     for key, value in payload.items():
         field_name = str(key)
         if field_name not in ALLOWED_FIELDS or not isinstance(value, str):
             continue
+        if waitlist and field_name not in WAITLIST_FIELDS:
+            continue
         if field_name == "sourceUrl":
             value = _privacy_safe_source_url(value)
+        elif field_name == "attribution":
+            value = _clean_attribution(value)
         outbound[field_name] = value[:FIELD_LIMITS.get(field_name, 500)]
+    if waitlist:
+        for field_name, value in WAITLIST_CONTRACT_DEFAULTS.items():
+            outbound.setdefault(field_name, value)
     return outbound
 
 
