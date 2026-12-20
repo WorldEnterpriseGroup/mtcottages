@@ -149,6 +149,8 @@ test.describe("the stay form in waitlist mode", () => {
   test("the ordinary inquiry form is unchanged", async ({ page }) => {
     await page.goto(STAY);
     await expect(page.locator("h1")).toHaveText("Find a cottage that feels like home.");
+    // The optional details are folded away (#77); open them like a guest who shares more.
+    await page.click("[data-form-more] > summary");
     for (const name of ["phone", "occupants", "duration", "stayType", "message", "termsAccepted"]) {
       await expect(page.locator(`[name="${name}"]`), name).toBeVisible();
       await expect(page.locator(`[name="${name}"]`), name).toBeEnabled();
