@@ -113,6 +113,8 @@ site-check:
     - npm run check
     - npm run build
     - node scripts/check-dist.mjs dist
+    # No agent files, internal hosts or work item references in what goes public.
+    - node scripts/check-public-output.mjs dist
     # Every proximity claim cites a dated measurement; wrong claims stay out (#26).
     - node scripts/check-claims.mjs dist
     # On-page SEO: titles, descriptions, one H1, alt text, no duplicates (#69).
@@ -159,6 +161,7 @@ site-check:
       - e2e/test-results/
       - astro-preview.log
       - lighthouse-scores.json
+      - dist/
 
 # ---------------------------------------------------------------------------
 # Live-build gate (WorldEnterpriseGroup/mtcottages#19)
