@@ -52,6 +52,22 @@ test("a second round that misses another category fails on it", async () => {
   assert.deepEqual(rows["/a"].failed, ["seo"]);
 });
 
+test("results are handed over page by page, so a later crash loses none", async () => {
+  const seen = [];
+  const run = gatePages({
+    pages: ["/a", "/b"],
+    thresholds,
+    attempts: ATTEMPTS,
+    onResult: (page) => seen.push(page),
+    measure: async (page) => {
+      if (page === "/b") throw new Error("Lighthouse could not load /b");
+      return scores();
+    },
+  });
+  await assert.rejects(run, /could not load/);
+  assert.deepEqual(seen, ["/a"]);
+});
+
 test("a missing score counts as a miss", async () => {
   const { rows } = await gate({ "/a": [scores({ seo: null })] });
   assert.deepEqual(rows["/a"].failed, ["seo"]);

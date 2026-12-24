@@ -86,7 +86,16 @@ console.log(`Lighthouse gate: ${pages.length} pages, minimums ${JSON.stringify(t
 // the same flag launch-sequence's own Lighthouse job passes.
 const chrome = await chromeLauncher.launch({ chromeFlags: ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
 const failures = [];
-const report = [];
+// Filled page by page, so a run that dies partway still writes what it measured.
+const report = new Map();
+
+function record(page, result, round, again) {
+  const { scores, ...measured } = result;
+  const earlier = report.get(page);
+  const firstRound = earlier && { ...earlier };
+  report.set(page, { page, ...scores, ...measured, pass: missed(scores, thresholds).length === 0, ...(round === 2 && { firstRound }) });
+  print(page, result, round, again);
+}
 
 async function measure(route) {
   const url = `${base}${route}`;
@@ -115,16 +124,14 @@ function print(route, { scores, lcp, cls, tbtMs, benchmarkIndex }, round, again)
 }
 
 try {
-  const rows = await gatePages({ pages, measure, thresholds, attempts, onResult: print });
-  for (const { page, result, failed, firstRound } of rows) {
-    const { scores, ...measured } = result;
-    report.push({ page, ...scores, ...measured, pass: failed.length === 0, ...(firstRound && { firstRound }) });
-    for (const id of failed) failures.push(`${base}${page} ${id} ${scores[id]} < ${thresholds[id]}`);
+  const rows = await gatePages({ pages, measure, thresholds, attempts, onResult: record });
+  for (const { page, result, failed } of rows) {
+    for (const id of failed) failures.push(`${base}${page} ${id} ${result.scores[id]} < ${thresholds[id]}`);
   }
 } finally {
   await chrome.kill();
   if (process.env.LH_REPORT) {
-    await writeFile(process.env.LH_REPORT, `${JSON.stringify({ base, thresholds, pages: report }, null, 2)}\n`);
+    await writeFile(process.env.LH_REPORT, `${JSON.stringify({ base, thresholds, pages: [...report.values()] }, null, 2)}\n`);
     console.log(`Scores written to ${process.env.LH_REPORT}`);
   }
 }

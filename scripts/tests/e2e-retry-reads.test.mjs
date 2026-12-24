@@ -37,7 +37,9 @@ test("a post is never repeated", () => {
 
 test("every spec that uses the request fixture gets the retrying one", () => {
   const dir = new URL("../../e2e/tests/", import.meta.url);
-  const specs = readdirSync(dir).filter((name) => name.endsWith(".spec.js"));
+  // synthetic-inquiry reads a host inside its own job, and a change to that file
+  // republishes the stay proxy (.apply-proxy:paths), so it keeps Playwright's test.
+  const specs = readdirSync(dir).filter((name) => name.endsWith(".spec.js") && name !== "synthetic-inquiry.spec.js");
   const bare = specs.filter((name) => {
     const source = readFileSync(new URL(name, dir), "utf8");
     return /async \(\{[^})]*\brequest\b[^})]*\}/.test(source) && !source.includes('require("./support/test")');
