@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 // "Who we are" (#38). The page is built from the site's own data: every home

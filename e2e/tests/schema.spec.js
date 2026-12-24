@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 
 // Structured data (#22): one LodgingBusiness with a stable @id and no street
 // address, an Accommodation per home that publishes a street only for the four

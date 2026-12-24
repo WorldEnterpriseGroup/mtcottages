@@ -6,7 +6,7 @@
 // ever reaches the live stay host or the Logic App.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 const STAY = "https://stay.mtcottages.com/";

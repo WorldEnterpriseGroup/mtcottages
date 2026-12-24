@@ -1,4 +1,5 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
+const { MAX_RETRIES } = require("./support/retry-reads");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 // Every home microsite; all of them render from the shared template in src/pages/[town]/[home].
@@ -292,7 +293,7 @@ test("on the live host the beacon goes to the collector as test traffic and stay
   if (!/^https:\/\/(www\.)?mtcottages\.com\/?$/.test(baseURL ?? "")) {
     await page.route(`${liveOrigin}/**`, async (route) => {
       const url = new URL(route.request().url());
-      const response = await route.fetch({ url: new URL(url.pathname + url.search, baseURL).href });
+      const response = await route.fetch({ url: new URL(url.pathname + url.search, baseURL).href, maxRetries: MAX_RETRIES });
       await route.fulfill({ response });
     });
   }

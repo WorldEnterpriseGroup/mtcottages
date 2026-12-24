@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 
 // #85: a token the production widget issues to a real browser must pass the
 // Function's siteverify. The token is posted with a deliberately incomplete

@@ -4,7 +4,7 @@
 // form. The stay form is read from the checked-in infra/azure/apply-proxy/index.html; nothing is sent.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 const PAGE = "/book-safely/";

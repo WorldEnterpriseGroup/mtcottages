@@ -1,7 +1,7 @@
 // Town landing (money) pages, Growth M1 (#24 Parkersburg). Checks the search
 // targeting, honesty rules (no unconfirmed price, no parked home), the per-home
 // calls to action, the FAQ and its FAQPage schema, and accessibility.
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 const STAY = "https://stay.mtcottages.com/";
