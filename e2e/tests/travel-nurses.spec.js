@@ -5,7 +5,7 @@
 // stub, and accessibility.
 const fs = require("node:fs");
 const path = require("node:path");
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 const { stubStayHost } = require("./support/stay-host");
 

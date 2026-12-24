@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 
 async function waitForPublishedApplication(request) {
   await expect

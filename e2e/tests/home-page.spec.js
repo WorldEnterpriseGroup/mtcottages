@@ -1,5 +1,5 @@
 // #21: the home page is built around the promise and routes each audience to its hub.
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 const PROMISE = "A real home in the river towns, ready the day you arrive.";

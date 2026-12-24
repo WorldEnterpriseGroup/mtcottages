@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 
 // Internal linking and breadcrumbs (#35). scripts/check-links.mjs gates the
 // whole build (no orphans, no broken or redirect links, descriptive anchors,

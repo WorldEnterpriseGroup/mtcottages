@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 
 // #85: every real guest inquiry got HTTP 400 for weeks and no check noticed.
 // This is the synthetic real-form submission that fails CI when that happens.

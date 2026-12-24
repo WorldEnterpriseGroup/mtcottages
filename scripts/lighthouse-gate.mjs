@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describeLoadFailure } from "./lib/lighthouse-load.mjs";
+import { gatePages, missed } from "./lib/lighthouse-rounds.mjs";
 
 const require = createRequire(path.join(path.dirname(fileURLToPath(import.meta.url)), "../e2e/package.json"));
 const lighthouse = (await import(require.resolve("lighthouse"))).default;
@@ -30,7 +31,8 @@ const thresholds = {
   seo: minimum("LH_SEO_MIN", 0.95),
 };
 // Best of five: a CPU-starved CI runner adds blocking time to a run (the same page scored 100 on a quiet runner
-// and 0.94 on a starved one, #98). Attempts stop at the first pass, so a healthy runner pays for one.
+// and 0.94 on a starved one, #98). Attempts stop at the first pass, so a healthy runner pays for one. A page
+// that misses only performance gets a second round after all other pages (#105, lib/lighthouse-rounds.mjs).
 const attempts = Number(process.env.LH_ATTEMPTS || 5);
 
 /**
@@ -85,33 +87,39 @@ console.log(`Lighthouse gate: ${pages.length} pages, minimums ${JSON.stringify(t
 const chrome = await chromeLauncher.launch({ chromeFlags: ["--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage"] });
 const failures = [];
 const report = [];
+
+async function measure(route) {
+  const url = `${base}${route}`;
+  const result = await lighthouse(url, { port: chrome.port, output: "json", logLevel: "error", onlyCategories: Object.keys(thresholds) });
+  if (!result?.lhr) throw new Error(`Lighthouse returned no result for ${url}`);
+  if (result.lhr.runtimeError) throw new Error(describeLoadFailure(url, result));
+  const scores = Object.fromEntries(Object.entries(result.lhr.categories).map(([id, category]) => [id, category.score]));
+  const lcp = result.lhr.audits["largest-contentful-paint"]?.displayValue ?? "n/a";
+  const cls = result.lhr.audits["cumulative-layout-shift"]?.displayValue ?? "n/a";
+  // These two decide nothing. They tell a slow node (low benchmarkIndex) from a slow page in one read (#105).
+  const tbtMs = result.lhr.audits["total-blocking-time"]?.numericValue ?? null;
+  const benchmarkIndex = result.lhr.environment?.benchmarkIndex ?? null;
+  // Name what moved when a page shifts, so a CLS regression is a one-run diagnosis.
+  const shifted = result.lhr.audits["layout-shift-elements"]?.details?.items ?? [];
+  if (Number.parseFloat(cls) > 0.05 && shifted.length > 0) {
+    console.log(`  layout shift on ${route}: ${shifted.map((item) => `${item.node?.selector ?? "?"} (${(item.score ?? 0).toFixed(3)})`).join(", ")}`);
+  }
+  return { scores, lcp, cls, tbtMs, benchmarkIndex };
+}
+
+function print(route, { scores, lcp, cls, tbtMs, benchmarkIndex }, round, again) {
+  const verdict = again ? "AGAIN" : missed(scores, thresholds).length ? "FAIL" : "PASS";
+  const line = Object.entries(scores).map(([id, score]) => `${id} ${Math.round((score ?? 0) * 100)}`).join("  ");
+  const tbt = tbtMs === null ? "n/a" : `${Math.round(tbtMs)} ms`;
+  console.log(`${verdict} ${route}  ${line}  LCP ${lcp}  CLS ${cls}  TBT ${tbt}  benchmarkIndex ${benchmarkIndex ?? "n/a"}${round === 2 ? "  (second round)" : ""}`);
+}
+
 try {
-  for (const route of pages) {
-    const url = `${base}${route}`;
-    let best;
-    for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      const result = await lighthouse(url, { port: chrome.port, output: "json", logLevel: "error", onlyCategories: Object.keys(thresholds) });
-      if (!result?.lhr) throw new Error(`Lighthouse returned no result for ${url}`);
-      if (result.lhr.runtimeError) throw new Error(describeLoadFailure(url, result));
-      const scores = Object.fromEntries(Object.entries(result.lhr.categories).map(([id, category]) => [id, category.score]));
-      const lcp = result.lhr.audits["largest-contentful-paint"]?.displayValue ?? "n/a";
-      const cls = result.lhr.audits["cumulative-layout-shift"]?.displayValue ?? "n/a";
-      // Name what moved when a page shifts, so a CLS regression is a one-run diagnosis.
-      const shifted = result.lhr.audits["layout-shift-elements"]?.details?.items ?? [];
-      if (Number.parseFloat(cls) > 0.05 && shifted.length > 0) {
-        console.log(`  layout shift on ${route}: ${shifted.map((item) => `${item.node?.selector ?? "?"} (${(item.score ?? 0).toFixed(3)})`).join(", ")}`);
-      }
-      const ok = Object.entries(thresholds).every(([id, min]) => scores[id] >= min);
-      const total = Object.values(scores).reduce((sum, score) => sum + (score ?? 0), 0);
-      if (!best || ok || total > best.total) best = { scores, lcp, cls, ok, total };
-      if (ok) break;
-    }
-    const line = Object.entries(best.scores).map(([id, score]) => `${id} ${Math.round((score ?? 0) * 100)}`).join("  ");
-    console.log(`${best.ok ? "PASS" : "FAIL"} ${route}  ${line}  LCP ${best.lcp}  CLS ${best.cls}`);
-    report.push({ page: route, ...best.scores, lcp: best.lcp, cls: best.cls, pass: best.ok });
-    for (const [id, min] of Object.entries(thresholds)) {
-      if (!(best.scores[id] >= min)) failures.push(`${url} ${id} ${best.scores[id]} < ${min}`);
-    }
+  const rows = await gatePages({ pages, measure, thresholds, attempts, onResult: print });
+  for (const { page, result, failed, firstRound } of rows) {
+    const { scores, ...measured } = result;
+    report.push({ page, ...scores, ...measured, pass: failed.length === 0, ...(firstRound && { firstRound }) });
+    for (const id of failed) failures.push(`${base}${page} ${id} ${scores[id]} < ${thresholds[id]}`);
   }
 } finally {
   await chrome.kill();

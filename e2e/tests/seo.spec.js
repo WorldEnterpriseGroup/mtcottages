@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 
 // Crawl foundations (#19): robots.txt points at sitemap.xml, the sitemap lists
 // every indexable page with lastmod and nothing parked or redirected, and every

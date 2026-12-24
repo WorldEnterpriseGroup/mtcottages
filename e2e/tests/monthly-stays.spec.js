@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const AxeBuilder = require("@axe-core/playwright").default;
 
 // The monthly furnished stays hub (#64): stay lengths, the filterable home grid,

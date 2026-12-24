@@ -1,4 +1,4 @@
-const { test, expect } = require("@playwright/test");
+const { test, expect } = require("./support/test");
 const terms = require("../../src/data/terms.json");
 const AxeBuilder = require("@axe-core/playwright").default;
 
