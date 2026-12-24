@@ -59,6 +59,14 @@ test("the Pod has memory for every browser", () => {
   assert.ok(Number(limit.slice(0, -2)) >= 2 * workers, `E2E_MEM_LIM ${limit} < 2Gi per worker`);
 });
 
+test("the live pod gets the same per-test budget as site-check", () => {
+  const config = readFileSync(new URL("../../e2e/playwright.config.js", import.meta.url), "utf8");
+  // The e2e:site-live pod does not set CI, so a budget that depends on it shrinks on the live run only.
+  const match = config.match(/^  timeout: ([0-9_]+),$/m);
+  assert.ok(match, "playwright.config.js sets one literal per-test timeout");
+  assert.ok(Number(match[1].replaceAll("_", "")) >= 90_000, `per-test timeout ${match[1]} ms is under 90 s`);
+});
+
 test("the work budget fits inside the template's job timeout", () => {
   const budget = Number(variable(block, "E2E_TIMEOUT"));
   assert.ok(budget >= 3600, `E2E_TIMEOUT ${budget}s: the full suite plus Lighthouse needs an hour of headroom`);
