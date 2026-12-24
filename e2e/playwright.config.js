@@ -2,9 +2,11 @@ const { defineConfig } = require("@playwright/test");
 
 module.exports = defineConfig({
   testDir: "./tests",
-  // CI shares its runners with other merge requests; a page load that takes seconds locally can take
-  // tens of seconds there, so the per-test budget doubles in CI. Real hangs still fail, just later.
-  timeout: process.env.CI ? 90_000 : 45_000,
+  // The suite runs only in CI pods, on runners shared with other merge requests, where a page load
+  // can take tens of seconds. One budget for every run: it used to hang on process.env.CI, which the
+  // e2e:site-live pod does not set, so the live run got half the time of site-check and timed out.
+  // Real hangs still fail, just later.
+  timeout: 90_000,
   expect: {
     timeout: 10_000
   },
