@@ -11,12 +11,15 @@
 # so we include just that job file rather than the whole static-site
 # pipeline.
 #
+# A gh-pages push also runs site-check and validate on the published commit, so
+# the manual publish:github-site job hands over exactly the dist/ they checked.
+#
 # main (the default branch) and merge requests get one light validation job,
 # `validate`, so the default branch has a pipeline. Without it, every job in
 # this file is gated on `$CI_COMMIT_BRANCH == "gh-pages"`, so a push to main
 # created zero jobs and therefore no pipeline. validate is read-only: it builds
-# nothing, deploys nothing and never runs on gh-pages, so the mirror job above
-# is unchanged.
+# nothing and deploys nothing. It also runs on a gh-pages push (above). The
+# mirror job does not wait for any of these checks.
 #
 # The stay application host (infra/azure/apply-proxy, the Azure Function behind
 # stay.mtcottages.com) is published by this pipeline and by nothing else
@@ -24,8 +27,10 @@
 # run on merge requests and on gh-pages; deploy:apply-proxy and
 # smoke:apply-proxy run on gh-pages only. See infra/azure/README.md.
 
-# Every include pins the same launch-sequence release by commit SHA; the
-# "# tag" comment names it, and Renovate (renovate.json) bumps both together.
+# Every include pins a launch-sequence release by commit SHA; the "# tag"
+# comment names it, and Renovate (renovate.json) bumps both together. The publish
+# job's file is pinned to a newer release than the others, which stay where they
+# are until the next patch tag (DroidOpsInc/launch-sequence#679).
 include:
   - project: 'DroidOpsInc/launch-sequence'
     ref: 6e139f4332351d4237c9d074257c276f0f249dee # tag v0.9.6
@@ -40,6 +45,10 @@ include:
   - project: 'DroidOpsInc/launch-sequence'
     ref: 6e139f4332351d4237c9d074257c276f0f249dee # tag v0.9.6
     file: '/jobs/regression-e2e.yml'
+  # Publish the built site to the built-files-only public repository.
+  - project: 'DroidOpsInc/launch-sequence'
+    ref: ae1a5564435d40bd252ac7427eb3b669ac196cf4 # tag v0.14.1
+    file: '/jobs/publish-github-site.yml'
 
 variables:
   GITHUB_REPO: "WorldEnterpriseGroup/mtcottages"
@@ -73,19 +82,32 @@ stages:
 
 mirror:
   extends: .mirror:github
+  needs: []
+
+# The one predicate for "this pipeline can publish": site-check, validate and
+# publish:github-site must all exist in exactly the same pipelines, or a needed
+# job is missing and GitLab creates no pipeline at all.
+.publish-gate:
+  rules:
+    - if: &publish_push '$CI_COMMIT_BRANCH == "gh-pages" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE == "push"'
 
 validate:
   extends: .preflight:lint
+  rules:
+    - !reference [.preflight:lint, rules]
+    - !reference [.publish-gate, rules]
 
 # Every merge request gets the full site check, so a change is proven green
 # before it reaches the published branch. GitHub Actions no longer runs any
-# check (#97): this job is the only pre-publish gate. Builds run in CI, never locally. The
+# check (#97): this job is the only pre-publish gate. It runs again on a gh-pages
+# push, where its dist/ is what publish:github-site publishes. Builds run in CI, never locally. The
 # image tag matches @playwright/test in e2e/package.json, so its browsers fit.
 site-check:
   stage: preflight
   image: "harbor.focuscell.org/mcr-proxy/playwright:v1.66.1-noble"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - !reference [.publish-gate, rules]
   # A cold build re-encodes ~370 photos and can take most of an hour on its own;
   # later runs reuse the cached images in .cache/astro.
   timeout: 90 minutes
@@ -108,11 +130,14 @@ site-check:
   script:
     - set -eu
     - node --version
-    - git diff --check "$CI_MERGE_REQUEST_DIFF_BASE_SHA" HEAD
+    # A branch pipeline has no diff base; the merge request already ran this check.
+    - if [ -n "${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}" ]; then git diff --check "$CI_MERGE_REQUEST_DIFF_BASE_SHA" HEAD; fi
     - npm ci --no-audit --no-fund
     - npm run check
     - npm run build
     - node scripts/check-dist.mjs dist
+    # No agent files, internal hosts or work item references in what goes public.
+    - node scripts/check-public-output.mjs dist
     # Every proximity claim cites a dated measurement; wrong claims stay out (#26).
     - node scripts/check-claims.mjs dist
     # On-page SEO: titles, descriptions, one H1, alt text, no duplicates (#69).
@@ -159,6 +184,41 @@ site-check:
       - e2e/test-results/
       - astro-preview.log
       - lighthouse-scores.json
+      - dist/
+
+# ---------------------------------------------------------------------------
+# Built-files-only publish (DroidOpsInc/launch-sequence#675)
+# ---------------------------------------------------------------------------
+# The template's output check, on every merge request against the built site.
+# site-check also runs scripts/check-public-output.mjs, which requires CNAME and
+# .nojekyll; the template's check does not.
+check:public-output:
+  extends: .check:public-output
+  stage: preflight
+  needs:
+    - job: site-check
+      artifacts: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+# Manual and non-blocking: merging publishes nothing to the new repository. A
+# person or the owning agent starts it from the gh-pages push pipeline. It takes
+# site-check's dist/ (no second build). The post-publish jobs are not needed
+# here: they read the live site, which this does not change.
+publish:github-site:
+  extends: .publish:github-site
+  needs:
+    - job: site-check
+      artifacts: true
+    - job: validate
+      artifacts: false
+  variables:
+    PUBLIC_REPO: WorldEnterpriseGroup/mtcottages-site
+    GITHUB_REPO: WorldEnterpriseGroup/mtcottages
+  rules:
+    - if: *publish_push
+      when: manual
+      allow_failure: true
 
 # ---------------------------------------------------------------------------
 # Live-build gate (WorldEnterpriseGroup/mtcottages#19)
